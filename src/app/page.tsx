@@ -7,7 +7,7 @@ import {
   AlertCircle, History, Clock, 
   ChevronRight, Wallet,
   Image as ImageIcon, Edit3, MapPin, User as UserIcon,
-  Tag, Info, ExternalLink
+  Tag, Info, ExternalLink, Share2, Trash2, CheckSquare, Square
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,12 +15,13 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
 import { extractVoucher, ExtractVoucherOutput } from '@/ai/flows/extract-voucher-flow';
 import { cn } from '@/lib/utils';
 import { useFirebase } from '@/firebase/provider';
 import { 
   collection, query, where, getDocs, addDoc, serverTimestamp, 
-  doc, onSnapshot, updateDoc, increment, Unsubscribe 
+  doc, onSnapshot, updateDoc, increment, Unsubscribe, deleteDoc
 } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 import { registrarMovimiento, getGlobalConfig } from '@/lib/storage';
@@ -58,6 +59,8 @@ export default function ValeScanApp() {
   });
 
   const [history, setHistory] = useState<any[]>([]);
+  const [selectedVales, setSelectedVales] = useState<string[]>([]);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileGalleryRef = useRef<HTMLInputElement>(null);
@@ -118,56 +121,32 @@ export default function ValeScanApp() {
         const timeB = b.fechaRegistro?.toMillis?.() || 0;
         return timeB - timeA;
       });
-      setHistory(vales.slice(0, 20));
+      setHistory(vales);
     } catch (err) { 
       console.error("History load error:", err);
     }
   };
 
-  const handleAuth = async () => {
-    if (!db) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const q = query(collection(db, "conductores"), where("documento", "==", driverDoc));
-      const snap = await getDocs(q);
-      if (snap.empty) { 
-        setAuthMode('register'); 
-      } else {
-        const d = { id: snap.docs[0].id, ...snap.docs[0].data() } as any;
-        if (d.status === 'aprobado') {
-          localStorage.setItem('valescan_current_driver', JSON.stringify(d));
-          setCurrentDriver(d);
-          setStep('scan');
-          loadHistory(d.documento);
-        } else if (d.status === 'rechazado') {
-          setError("Acceso denegado por el administrador.");
-        } else { 
-          setAuthMode('pending'); 
-        }
-      }
-    } catch (err: any) { 
-      setError(err.message || "Error de conexión."); 
-    } finally { 
-      setLoading(false); 
-    }
-  };
-
-  const handleRegister = async () => {
-    if (!db) return;
-    setLoading(true);
-    setError(null);
-    try {
-      await addDoc(collection(db, "conductores"), {
-        nombre: driverName, documento: driverDoc, status: 'pendiente', 
-        saldo: 0, fechaRegistro: serverTimestamp()
-      });
-      setAuthMode('pending');
-    } catch (err: any) { 
-      setError("Error al registrar conductor."); 
-    } finally { 
-      setLoading(false); 
-    }
+  const compressImage = (file: File): Promise<string> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+        const img = new Image();
+        img.src = event.target?.result as string;
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const MAX_WIDTH = 600;
+          const scaleSize = MAX_WIDTH / img.width;
+          canvas.width = MAX_WIDTH;
+          canvas.height = img.height * scaleSize;
+          const ctx = canvas.getContext('2d');
+          ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+          // Calidad baja para ahorrar espacio en Firestore pero legible para Gemini
+          resolve(canvas.toDataURL('image/jpeg', 0.6));
+        };
+      };
+    });
   };
 
   const processFile = async (file: File) => {
@@ -177,50 +156,38 @@ export default function ValeScanApp() {
     }
     setLoading(true);
     setError(null);
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      let base64 = e.target?.result as string;
-      if (!base64.startsWith('data:image/')) {
-        const type = file.type || 'image/jpeg';
-        base64 = `data:${type};base64,${base64.split(',')[1] || base64}`;
-      }
-      setPreviewUrl(base64);
-      try {
-        const result = await extractVoucher(base64);
-        setVoucherData({ ...result, conductor: currentDriver.nombre });
-        
-        if (db) {
-          const qDup = query(collection(db, "vales"), where("numeroVale", "==", result.numeroVale));
-          const snapDup = await getDocs(qDup);
-          if (!snapDup.empty) {
-            const d = snapDup.docs[0].data();
-            setDuplicateAlert({ 
-              nombre: d.conductorNombre || 'Otro conductor', 
-              fecha: d.fechaRegistro?.toDate?.().toLocaleString() || 'Desconocida'
-            });
-          } else { 
-            setDuplicateAlert(null); 
-          }
+    try {
+      const compressedBase64 = await compressImage(file);
+      setPreviewUrl(compressedBase64);
+      
+      const result = await extractVoucher(compressedBase64);
+      setVoucherData({ ...result, conductor: currentDriver.nombre });
+      
+      if (db) {
+        const qDup = query(collection(db, "vales"), where("numeroVale", "==", result.numeroVale));
+        const snapDup = await getDocs(qDup);
+        if (!snapDup.empty) {
+          const d = snapDup.docs[0].data();
+          setDuplicateAlert({ 
+            nombre: d.conductorNombre || 'Otro conductor', 
+            fecha: d.fechaRegistro?.toDate?.().toLocaleString() || 'Desconocida'
+          });
+        } else { 
+          setDuplicateAlert(null); 
         }
-        setStep('review');
-      } catch (err: any) { 
-        setError("Error de IA. Intenta con una foto más clara.");
-        setStep('review'); 
-      } finally { 
-        setLoading(false); 
       }
-    };
-    reader.readAsDataURL(file);
+      setStep('review');
+    } catch (err: any) { 
+      setError("Error de lectura. Asegúrate de que el vale esté bien iluminado.");
+      setStep('review'); 
+    } finally { 
+      setLoading(false); 
+    }
   };
 
   const getPreFilledUrl = () => {
     if (!config.url_encuesta) return '#';
-    
     let baseUrl = config.url_encuesta;
-    if (baseUrl.includes('/viewform')) {
-      baseUrl = baseUrl.replace('/viewform', '/viewform');
-    }
-    
     const params = new URLSearchParams();
     Object.keys(voucherData).forEach(key => {
       const entryId = config.form_mapping[key];
@@ -228,33 +195,26 @@ export default function ValeScanApp() {
         params.append(entryId, (voucherData as any)[key] || '');
       }
     });
-
-    const finalUrl = baseUrl.includes('?') 
+    return baseUrl.includes('?') 
       ? `${baseUrl}&${params.toString()}` 
       : `${baseUrl}?${params.toString()}`;
-    
-    return finalUrl;
   };
 
   const handleFinalConfirm = async () => {
     if (!db || !currentDriver) return;
     setLoading(true);
     try {
-      // 1. Registrar localmente en Firestore
       await addDoc(collection(db, "vales"), {
         ...voucherData,
+        fotoVoucher: previewUrl, // Guardamos la foto comprimida
         conductorNombre: currentDriver.nombre,
         conductorDoc: currentDriver.documento,
         fechaRegistro: serverTimestamp()
       });
 
-      // 2. Descontar saldo
       const driverRef = doc(db, "conductores", currentDriver.id);
-      await updateDoc(driverRef, {
-        saldo: increment(-config.costo_por_vale)
-      });
+      await updateDoc(driverRef, { saldo: increment(-config.costo_por_vale) });
 
-      // 3. Registrar movimiento de saldo
       await registrarMovimiento(db, {
         conductorDoc: currentDriver.documento,
         tipo: "descuento",
@@ -262,10 +222,7 @@ export default function ValeScanApp() {
         detalle: `Vale #${voucherData.numeroVale}`
       });
 
-      // 4. Abrir Google Forms pre-llenado
-      const preFilledUrl = getPreFilledUrl();
-      window.open(preFilledUrl, '_blank');
-
+      window.open(getPreFilledUrl(), '_blank');
       await loadHistory(currentDriver.documento);
       setStep('success');
     } catch (err) {
@@ -273,6 +230,31 @@ export default function ValeScanApp() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleShareWhatsApp = () => {
+    const selectedItems = history.filter(v => selectedVales.includes(v.id));
+    if (selectedItems.length === 0) return;
+
+    let text = `🚀 *RESUMEN DE VALES - VALESCAN*\n\n`;
+    selectedItems.forEach((v, idx) => {
+      text += `*${idx + 1}. Vale #${v.numeroVale}*\n`;
+      text += `📅 Fecha: ${v.fecha}\n`;
+      text += `🏢 Cliente: ${v.cliente}\n`;
+      text += `👤 Pasajero: ${v.usuarioNombre}\n`;
+      text += `📍 Ruta: ${v.origen} ➔ ${v.destino}\n`;
+      text += `--------------------------\n`;
+    });
+    text += `\nGenerado por ValeScan App.`;
+
+    const encodedText = encodeURIComponent(text);
+    window.open(`https://wa.me/?text=${encodedText}`, '_blank');
+  };
+
+  const toggleSelection = (id: string) => {
+    setSelectedVales(prev => 
+      prev.includes(id) ? prev.filter(v => v !== id) : [...prev, id]
+    );
   };
 
   if (!mounted) return null;
@@ -350,7 +332,7 @@ export default function ValeScanApp() {
                 <div className="p-8 border-2 border-dashed border-red-500/30 rounded-[2.5rem] bg-red-500/5 text-center space-y-4">
                   <AlertCircle className="w-16 h-16 text-red-500 mx-auto" />
                   <h2 className="text-2xl font-black italic uppercase text-red-500">Saldo Insuficiente</h2>
-                  <p className="text-slate-400 text-sm">Tu saldo actual es ${currentDriver?.saldo || 0}. El costo por procesamiento es de ${config.costo_por_vale}. Contacta con administración para recargar.</p>
+                  <p className="text-slate-400 text-sm">Tu saldo actual es ${currentDriver?.saldo || 0}. Recarga para procesar nuevos vales.</p>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -368,17 +350,59 @@ export default function ValeScanApp() {
               )}
             </TabsContent>
 
-            <TabsContent value="history" className="space-y-4">
-              <div className="space-y-2">
+            <TabsContent value="history" className="space-y-4 pb-20">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-black uppercase italic text-slate-500">Historial de Servicios</h3>
+                <div className="flex gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => setIsSelectionMode(!isSelectionMode)} className="text-[10px] font-bold uppercase">
+                    {isSelectionMode ? 'Cancelar' : 'Seleccionar'}
+                  </Button>
+                  {isSelectionMode && selectedVales.length > 0 && (
+                    <Button size="sm" onClick={handleShareWhatsApp} className="bg-green-600 h-8 text-[10px] font-black uppercase">
+                      <Share2 className="w-3 h-3 mr-1" /> WhatsApp ({selectedVales.length})
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-3">
                 {history.length === 0 ? (
                   <div className="py-20 text-center text-slate-600 font-bold uppercase italic text-xs">No hay vales registrados</div>
                 ) : history.map(v => (
-                  <div key={v.id} className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between">
-                    <div>
-                      <p className="text-xs font-black text-blue-400">VALE #{v.numeroVale}</p>
-                      <p className="text-[10px] text-slate-500">{v.cliente} • {v.fecha}</p>
+                  <div key={v.id} onClick={() => isSelectionMode && toggleSelection(v.id)} 
+                       className={cn(
+                         "bg-slate-900 border transition-all rounded-2xl overflow-hidden",
+                         selectedVales.includes(v.id) ? "border-blue-500 bg-blue-500/5" : "border-slate-800"
+                       )}>
+                    <div className="p-3 flex items-start gap-3">
+                      {isSelectionMode && (
+                        <div className="mt-1">
+                          {selectedVales.includes(v.id) ? <CheckSquare className="w-5 h-5 text-blue-500" /> : <Square className="w-5 h-5 text-slate-700" />}
+                        </div>
+                      )}
+                      
+                      {v.fotoVoucher && (
+                        <div className="w-16 h-20 rounded-lg overflow-hidden bg-slate-950 flex-shrink-0">
+                          <img src={v.fotoVoucher} alt="Vale" className="w-full h-full object-cover opacity-60" />
+                        </div>
+                      )}
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <p className="text-xs font-black text-blue-400 truncate uppercase">VALE #{v.numeroVale}</p>
+                          <Badge variant="outline" className="text-[8px] bg-slate-950">{v.fecha}</Badge>
+                        </div>
+                        <p className="text-[10px] font-bold text-slate-300 truncate mt-1">{v.cliente}</p>
+                        <div className="flex items-center gap-1 mt-1 text-slate-500">
+                          <MapPin className="w-2 h-2" />
+                          <p className="text-[9px] truncate">{v.origen} ➔ {v.destino}</p>
+                        </div>
+                        <div className="flex items-center gap-1 mt-1 text-slate-500">
+                          <UserIcon className="w-2 h-2" />
+                          <p className="text-[9px] truncate font-bold">{v.usuarioNombre}</p>
+                        </div>
+                      </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-700" />
                   </div>
                 ))}
               </div>
@@ -390,6 +414,15 @@ export default function ValeScanApp() {
 
         {step === 'review' && !loading && (
           <div className="space-y-6 pb-24">
+            {previewUrl && (
+              <div className="relative rounded-[2rem] overflow-hidden border-2 border-slate-800 bg-slate-900 aspect-[4/3]">
+                <img src={previewUrl} alt="Vista previa del vale" className="w-full h-full object-contain" />
+                <div className="absolute top-4 left-4">
+                  <Badge className="bg-blue-600/80 backdrop-blur-md uppercase text-[9px]">Captura procesada</Badge>
+                </div>
+              </div>
+            )}
+
             {duplicateAlert && (
               <div className="bg-red-600/20 border border-red-600 p-4 rounded-2xl flex items-start gap-3">
                 <AlertCircle className="text-red-600 w-5 h-5" />
@@ -399,75 +432,29 @@ export default function ValeScanApp() {
                 </div>
               </div>
             )}
+            
             <Card className="bg-slate-900 border-slate-800">
               <CardHeader className="p-4 border-b border-slate-800 flex flex-row items-center justify-between">
-                <CardTitle className="text-sm font-black uppercase italic">Revisión de Extracción</CardTitle>
+                <CardTitle className="text-sm font-black uppercase italic">Verificar Información</CardTitle>
                 <Badge variant="outline" className="text-[9px] uppercase">IA Multimodal</Badge>
               </CardHeader>
               <CardContent className="p-4 space-y-6">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-blue-500 mb-2">
-                    <Info className="w-3 h-3" />
-                    <span className="text-[9px] font-black uppercase">Información del Vale</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Nº Vale</Label><Input value={voucherData.numeroVale} onChange={(e) => setVoucherData({...voucherData, numeroVale: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Fecha</Label><Input value={voucherData.fecha} onChange={(e) => setVoucherData({...voucherData, fecha: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Hora Inicio</Label><Input value={voucherData.horaInicio} onChange={(e) => setVoucherData({...voucherData, horaInicio: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Hora Final</Label><Input value={voucherData.horaFinal} onChange={(e) => setVoucherData({...voucherData, horaFinal: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Nº Vale</Label><Input value={voucherData.numeroVale} onChange={(e) => setVoucherData({...voucherData, numeroVale: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
+                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Fecha</Label><Input value={voucherData.fecha} onChange={(e) => setVoucherData({...voucherData, fecha: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
                 </div>
 
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-green-500 mb-2">
-                    <Tag className="w-3 h-3" />
-                    <span className="text-[9px] font-black uppercase">Cliente y Costos</span>
-                  </div>
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Cliente</Label><Input value={voucherData.cliente} onChange={(e) => setVoucherData({...voucherData, cliente: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Solicitante</Label><Input value={voucherData.solicitante} onChange={(e) => setVoucherData({...voucherData, solicitante: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">C. Costos</Label><Input value={voucherData.centroCostos} onChange={(e) => setVoucherData({...voucherData, centroCostos: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  </div>
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Área</Label><Input value={voucherData.area} onChange={(e) => setVoucherData({...voucherData, area: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
+                <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Cliente</Label><Input value={voucherData.cliente} onChange={(e) => setVoucherData({...voucherData, cliente: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Origen</Label><Input value={voucherData.origen} onChange={(e) => setVoucherData({...voucherData, origen: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
+                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Destino</Label><Input value={voucherData.destino} onChange={(e) => setVoucherData({...voucherData, destino: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
                 </div>
 
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-amber-500 mb-2">
-                    <MapPin className="w-3 h-3" />
-                    <span className="text-[9px] font-black uppercase">Recorrido y Vehículo</span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Origen</Label><Input value={voucherData.origen} onChange={(e) => setVoucherData({...voucherData, origen: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Destino</Label><Input value={voucherData.destino} onChange={(e) => setVoucherData({...voucherData, destino: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Placa Vehículo</Label><Input value={voucherData.placa} onChange={(e) => setVoucherData({...voucherData, placa: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Conductor</Label><Input value={voucherData.conductor} onChange={(e) => setVoucherData({...voucherData, conductor: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-purple-500 mb-2">
-                    <UserIcon className="w-3 h-3" />
-                    <span className="text-[9px] font-black uppercase">Pasajero</span>
-                  </div>
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Nombre Pasajero</Label><Input value={voucherData.usuarioNombre} onChange={(e) => setVoucherData({...voucherData, usuarioNombre: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Identificación</Label><Input value={voucherData.usuarioIdentificacion} onChange={(e) => setVoucherData({...voucherData, usuarioIdentificacion: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                    <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Cargo Pasajero</Label><Input value={voucherData.usuarioCargo} onChange={(e) => setVoucherData({...voucherData, usuarioCargo: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 text-slate-400 mb-2">
-                    <Edit3 className="w-3 h-3" />
-                    <span className="text-[9px] font-black uppercase">Detalles del Servicio</span>
-                  </div>
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Descripción Ruta</Label><Input value={voucherData.descripcionServicio} onChange={(e) => setVoucherData({...voucherData, descripcionServicio: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Observaciones</Label><Input value={voucherData.observaciones} onChange={(e) => setVoucherData({...voucherData, observaciones: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                </div>
+                <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Pasajero</Label><Input value={voucherData.usuarioNombre} onChange={(e) => setVoucherData({...voucherData, usuarioNombre: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
               </CardContent>
             </Card>
+
             <div className="fixed bottom-0 left-0 right-0 p-4 bg-slate-950/90 border-t border-slate-800 flex gap-3 backdrop-blur-md z-40">
               <Button variant="outline" onClick={() => setStep('scan')} className="flex-1 h-14 font-black uppercase">Volver</Button>
               <Button disabled={!!duplicateAlert} onClick={() => setStep('awaiting_form')} className="flex-[2] h-14 bg-blue-600 font-black text-lg italic uppercase">Continuar</Button>
@@ -479,12 +466,12 @@ export default function ValeScanApp() {
           <div className="py-12 flex flex-col items-center text-center gap-8">
             <div className="w-20 h-20 bg-blue-600/10 rounded-full flex items-center justify-center animate-pulse"><Send className="w-10 h-10 text-blue-500" /></div>
             <div>
-              <h2 className="text-xl font-black italic uppercase">Confirmación Final</h2>
-              <p className="text-slate-400 text-xs mt-2 italic">Se abrirá el formulario de Google con los datos pre-llenados. Recuerda darle al botón "Enviar" en Google Forms para finalizar.</p>
+              <h2 className="text-xl font-black italic uppercase">Confirmar y Abrir</h2>
+              <p className="text-slate-400 text-xs mt-2 italic">Se registrará el vale en tu historial y se abrirá el formulario pre-llenado.</p>
             </div>
             <div className="w-full space-y-3">
               <Button onClick={handleFinalConfirm} disabled={loading} className="w-full h-16 bg-green-600 font-black text-lg italic uppercase flex items-center justify-center gap-2">
-                ABRIR FORMULARIO <ExternalLink className="w-5 h-5" />
+                GUARDAR Y ABRIR <ExternalLink className="w-5 h-5" />
               </Button>
               <Button variant="ghost" onClick={() => setStep('review')} className="w-full text-slate-500 uppercase font-bold text-[10px]">No, revisar datos otra vez</Button>
             </div>
@@ -495,7 +482,7 @@ export default function ValeScanApp() {
           <div className="py-20 flex flex-col items-center text-center gap-6">
             <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center text-green-500"><CheckCircle2 className="w-12 h-12" /></div>
             <h2 className="text-2xl font-black italic uppercase">¡LISTO!</h2>
-            <p className="text-slate-400 text-sm italic">Vale guardado localmente y formulario abierto. No olvides enviarlo en la pestaña de Google Forms.</p>
+            <p className="text-slate-400 text-sm italic">Vale guardado. Recuerda completar el envío en la pestaña de Google Forms.</p>
             <Button onClick={() => setStep('scan')} className="w-full h-14 bg-white text-slate-950 font-black italic rounded-2xl uppercase">Procesar otro vale</Button>
           </div>
         )}

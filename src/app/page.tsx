@@ -315,10 +315,14 @@ export default function ValeScanApp() {
   };
 
   const handleSharePlanilla = async () => {
-    const selectedItems = history.filter(v => selectedVales.includes(v.id));
-    if (selectedItems.length === 0) return;
+    if (selectedVales.length === 0) {
+      alert("Por favor, selecciona al menos un vale del historial.");
+      return;
+    }
 
+    const selectedItems = history.filter(v => selectedVales.includes(v.id));
     setLoading(true);
+    
     try {
       const { default: jsPDF } = await import('jspdf');
       const { default: autoTable } = await import('jspdf-autotable');
@@ -336,7 +340,6 @@ export default function ValeScanApp() {
       doc.text(`Fecha de generación: ${generationDate}`, 14, 38);
 
       const tableData = selectedItems.map(v => {
-        // Saneamiento de datos con valores seguros por defecto
         const fecha = v.fecha || '-';
         const origen = v.origen || '-';
         const destinoRaw = v.destino || '-';
@@ -344,8 +347,8 @@ export default function ValeScanApp() {
         const numeroVale = `#${v.numeroVale || '-'}`;
         const cliente = v.cliente || '-';
         const hora = v.horaInicio || '-';
-        const peajes = v.peajes && v.peajes !== "0" ? `$${v.peajes}` : '-';
-        const espera = v.tiempoEspera && v.tiempoEspera !== "0" ? v.tiempoEspera : '-';
+        const peajes = v.peajes && v.peajes !== "0" && v.peajes !== "" ? `$${v.peajes}` : '-';
+        const espera = v.tiempoEspera && v.tiempoEspera !== "0" && v.tiempoEspera !== "" ? v.tiempoEspera : '-';
 
         return [fecha, origen, destino, numeroVale, cliente, hora, peajes, espera];
       });
@@ -410,21 +413,8 @@ export default function ValeScanApp() {
       const pdfFileName = `Planilla_${(currentDriver?.nombre || 'Servicios').replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`;
       const pdfFile = new File([pdfBlob], pdfFileName, { type: 'application/pdf' });
 
-      let shared = false;
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-        try {
-          await navigator.share({
-            files: [pdfFile],
-            title: 'Planilla de Servicios',
-            text: `Planilla de servicios de ${currentDriver?.nombre || 'conductor'}`
-          });
-          shared = true;
-        } catch (shareErr) {
-          console.warn("Compartir cancelado o fallido, intentando descarga.");
-        }
-      }
-
-      if (!shared) {
+      // Acción de descarga directa garantizada como respaldo
+      const triggerDownload = () => {
         const url = URL.createObjectURL(pdfBlob);
         const link = document.createElement('a');
         link.href = url;
@@ -433,10 +423,28 @@ export default function ValeScanApp() {
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
+      };
+
+      // Intentar compartir de forma nativa si está disponible
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        try {
+          await navigator.share({
+            files: [pdfFile],
+            title: 'Planilla de Servicios',
+            text: `Planilla de servicios de ${currentDriver?.nombre || 'conductor'}`
+          });
+        } catch (shareErr: any) {
+          if (shareErr.name !== 'AbortError') {
+            triggerDownload();
+          }
+        }
+      } else {
+        triggerDownload();
       }
-    } catch (err) {
-      console.error("Error al generar planilla:", err);
-      alert("No se pudo generar la planilla PDF. Intenta de nuevo.");
+
+    } catch (err: any) {
+      console.error("Error al generar planilla PDF:", err);
+      alert("Error crítico al generar la planilla. Por favor, intenta de nuevo.");
     } finally {
       setLoading(false);
     }
@@ -604,7 +612,7 @@ export default function ValeScanApp() {
                   <Button variant="ghost" size="sm" onClick={() => setIsSelectionMode(!isSelectionMode)} className="text-[10px] font-bold uppercase">
                     {isSelectionMode ? 'Cancelar' : 'Seleccionar'}
                   </Button>
-                  {isSelectionMode && selectedVales.length > 0 && (
+                  {isSelectionMode && (
                     <Button size="sm" onClick={handleSharePlanilla} disabled={loading} className="bg-green-600 h-8 text-[10px] font-black uppercase">
                       {loading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Share2 className="w-3 h-3 mr-1" />}
                       Planilla ({selectedVales.length})

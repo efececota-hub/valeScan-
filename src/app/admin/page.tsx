@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -9,15 +10,19 @@ import {
 import { 
   ShieldCheck, CheckCircle, Trash2, ArrowLeft, 
   Loader2, User, Save, PlusCircle, Link as LinkIcon,
-  Database
+  Database, RefreshCcw, AlertTriangle
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { 
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger 
+} from "@/components/ui/alert-dialog";
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import { registrarMovimiento } from '@/lib/storage';
+import { registrarMovimiento, clearTestingData } from '@/lib/storage';
 import { VOUCHER_FIELDS, DEFAULT_SURVEY_URL } from '@/lib/constants';
 
 const ADMIN_PIN = "1234";
@@ -33,6 +38,7 @@ export default function AdminPanel() {
   const [urlEncuesta, setUrlEncuesta] = useState<string>(DEFAULT_SURVEY_URL);
   const [formMapping, setFormMapping] = useState<Record<string, string>>({});
   const [rechargeAmount, setRechargeAmount] = useState<Record<string, string>>({});
+  const [isClearing, setIsClearing] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -90,6 +96,19 @@ export default function AdminPanel() {
       alert("Configuración guardada correctamente");
     } catch (err) {
       alert("Error al guardar.");
+    }
+  };
+
+  const handleResetData = async () => {
+    if (!db) return;
+    setIsClearing(true);
+    try {
+      await clearTestingData(db);
+      alert("Historial y movimientos eliminados correctamente. Puedes probar de nuevo.");
+    } catch (err) {
+      alert("Error al limpiar datos.");
+    } finally {
+      setIsClearing(false);
     }
   };
 
@@ -152,7 +171,7 @@ export default function AdminPanel() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50 p-4">
+    <div className="min-h-screen bg-slate-950 text-slate-50 p-4 pb-20">
       <header className="max-w-6xl mx-auto flex items-center justify-between mb-8">
         <div className="flex items-center gap-4">
           <Link href="/"><Button variant="ghost" size="icon" className="text-slate-400"><ArrowLeft /></Button></Link>
@@ -194,15 +213,46 @@ export default function AdminPanel() {
             </CardContent>
           </Card>
 
+          <Card className="bg-slate-900 border-slate-800 border-amber-500/20">
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
+                <CardTitle className="text-sm font-black uppercase italic text-amber-500">Zona de Pruebas</CardTitle>
+              </div>
+              <CardDescription className="text-[10px] uppercase font-bold text-slate-500">Elimina historial de vales y movimientos</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button disabled={isClearing} variant="outline" className="w-full border-amber-500/50 text-amber-500 hover:bg-amber-500/10 font-bold uppercase rounded-xl">
+                    <RefreshCcw className={cn("w-4 h-4 mr-2", isClearing && "animate-spin")} /> Limpiar Historial
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent className="bg-slate-900 border-slate-800">
+                  <AlertDialogHeader>
+                    <AlertDialogTitle className="text-white">¿Estás completamente seguro?</AlertDialogTitle>
+                    <AlertDialogDescription className="text-slate-400">
+                      Esta acción eliminará todos los vales registrados y el historial de movimientos de saldo. Esto no se puede deshacer.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel className="bg-slate-800 text-white border-none">Cancelar</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleResetData} className="bg-amber-600 hover:bg-amber-700">Sí, limpiar datos</AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </CardContent>
+          </Card>
+
           <Card className="bg-slate-900 border-slate-800">
             <CardHeader>
               <div className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-amber-500" />
-                <CardTitle className="text-sm font-black uppercase italic text-amber-500">Mapeo de Vales</CardTitle>
+                <Database className="w-4 h-4 text-slate-400" />
+                <CardTitle className="text-sm font-black uppercase italic text-slate-400">Mapeo de Vales</CardTitle>
               </div>
               <CardDescription className="text-[10px] uppercase font-bold text-slate-500">Vincula campos con entry.XXXX</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+            <CardContent className="space-y-3 max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
               {VOUCHER_FIELDS.map((field) => (
                 <div key={field.id} className="space-y-1">
                   <label className="text-[8px] font-black text-slate-400 uppercase">{field.label}</label>

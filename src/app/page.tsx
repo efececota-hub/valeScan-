@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -6,7 +7,7 @@ import {
   AlertCircle, History, Clock, 
   MapPin, User as UserIcon, Wallet,
   Image as ImageIcon, ExternalLink, Share2, 
-  CheckSquare, Square, ChevronRight
+  CheckSquare, Square, FileCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -86,7 +87,7 @@ export default function ValeScanApp() {
               const freshData = { id: snap.id, ...snap.data() };
               setCurrentDriver(freshData);
               if (freshData.status === 'aprobado') {
-                setStep('scan');
+                if (step === 'auth') setStep('scan');
                 loadHistory(freshData.documento);
               } else if (freshData.status === 'rechazado') {
                 setError("Acceso denegado.");
@@ -107,7 +108,7 @@ export default function ValeScanApp() {
     return () => {
       if (unsubDriver) unsubDriver();
     };
-  }, [isReady, db, mounted]);
+  }, [isReady, db, mounted, step]);
 
   const loadHistory = async (docStr: string) => {
     if (!db) return;
@@ -251,10 +252,17 @@ export default function ValeScanApp() {
     return `${baseUrl}${connector}${params.toString()}`;
   };
 
+  const handleOpenForm = () => {
+    window.open(getPreFilledUrl(), '_blank');
+    setStep('awaiting_form');
+  };
+
   const handleFinalConfirm = async () => {
     if (!db || !currentDriver) return;
     setLoading(true);
+    setError(null);
     try {
+      // Registrar en el historial de vales
       await addDoc(collection(db, "vales"), {
         ...voucherData,
         fotoVoucher: previewUrl,
@@ -263,9 +271,13 @@ export default function ValeScanApp() {
         fechaRegistro: serverTimestamp()
       });
 
+      // Descontar del saldo del conductor
       const driverRef = doc(db, "conductores", currentDriver.id);
-      await updateDoc(driverRef, { saldo: increment(-config.costo_por_vale) });
+      await updateDoc(driverRef, {
+        saldo: increment(-config.costo_por_vale)
+      });
 
+      // Registrar movimiento de saldo
       await registrarMovimiento(db, {
         conductorDoc: currentDriver.documento,
         tipo: "descuento",
@@ -273,11 +285,10 @@ export default function ValeScanApp() {
         detalle: `Vale #${voucherData.numeroVale}`
       });
 
-      window.open(getPreFilledUrl(), '_blank');
       await loadHistory(currentDriver.documento);
       setStep('success');
     } catch (err) {
-      alert("Error al registrar.");
+      setError("Error al registrar el vale. Intenta de nuevo.");
     } finally {
       setLoading(false);
     }
@@ -509,23 +520,26 @@ export default function ValeScanApp() {
 
             <div className="fixed bottom-0 left-0 right-0 p-4 bg-slate-950/90 border-t border-slate-800 flex gap-3 backdrop-blur-md z-40">
               <Button variant="outline" onClick={() => setStep('scan')} className="flex-1 h-14 font-black uppercase rounded-2xl">Volver</Button>
-              <Button disabled={!!duplicateAlert} onClick={() => setStep('awaiting_form')} className="flex-[2] h-14 bg-blue-600 font-black text-lg italic uppercase rounded-2xl shadow-lg shadow-blue-600/20">Continuar</Button>
+              <Button disabled={!!duplicateAlert} onClick={handleOpenForm} className="flex-[2] h-14 bg-blue-600 font-black text-lg italic uppercase rounded-2xl shadow-lg shadow-blue-600/20">Continuar</Button>
             </div>
           </div>
         )}
 
         {step === 'awaiting_form' && (
           <div className="py-12 flex flex-col items-center text-center gap-8">
-            <div className="w-20 h-20 bg-blue-600/10 rounded-full flex items-center justify-center animate-pulse"><Send className="w-10 h-10 text-blue-500" /></div>
+            <div className="w-20 h-20 bg-blue-600/10 rounded-full flex items-center justify-center animate-pulse"><FileCheck className="w-10 h-10 text-blue-500" /></div>
             <div>
-              <h2 className="text-xl font-black italic uppercase">Confirmar Registro</h2>
-              <p className="text-slate-400 text-xs mt-2 italic">Se registrará el vale en tu cuenta y se abrirá el formulario oficial de Google.</p>
+              <h2 className="text-xl font-black italic uppercase">¿Ya enviaste el formulario?</h2>
+              <p className="text-slate-400 text-xs mt-2 italic px-4">Si ya terminaste en Google Forms, confirma aquí para registrar el vale y descontar de tu saldo.</p>
             </div>
-            <div className="w-full space-y-3">
-              <Button onClick={handleFinalConfirm} disabled={loading} className="w-full h-16 bg-green-600 font-black text-lg italic uppercase flex items-center justify-center gap-2 rounded-2xl">
-                GUARDAR Y ABRIR <ExternalLink className="w-5 h-5" />
+            <div className="w-full space-y-3 px-4">
+              <Button onClick={handleFinalConfirm} disabled={loading} className="w-full h-16 bg-green-600 font-black text-lg italic uppercase rounded-2xl">
+                SÍ, YA LO ENVIÉ
               </Button>
-              <Button variant="ghost" onClick={() => setStep('review')} className="w-full text-slate-500 uppercase font-bold text-[10px]">Corregir datos</Button>
+              <Button variant="outline" onClick={() => setStep('review')} className="w-full h-14 border-slate-800 text-slate-500 uppercase font-bold text-xs italic rounded-2xl">
+                NO, VOLVER A REVISAR
+              </Button>
+              <Button variant="link" onClick={() => window.open(getPreFilledUrl(), '_blank')} className="text-blue-500 text-[10px] font-black uppercase italic underline">Abrir Formulario de nuevo</Button>
             </div>
           </div>
         )}
@@ -534,7 +548,7 @@ export default function ValeScanApp() {
           <div className="py-20 flex flex-col items-center text-center gap-6">
             <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center text-green-500"><CheckCircle2 className="w-12 h-12" /></div>
             <h2 className="text-2xl font-black italic uppercase">¡ÉXITO!</h2>
-            <p className="text-slate-400 text-sm italic">Vale registrado. No olvides pulsar "Enviar" en Google Forms si ya terminó de cargar.</p>
+            <p className="text-slate-400 text-sm italic">Vale registrado correctamente en el historial.</p>
             <Button onClick={() => setStep('scan')} className="w-full h-14 bg-white text-slate-950 font-black italic rounded-2xl uppercase">Nuevo Escaneo</Button>
           </div>
         )}

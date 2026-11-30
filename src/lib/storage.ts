@@ -1,7 +1,10 @@
 
 "use client";
 
-import { Firestore, doc, collection, getDoc, setDoc, addDoc, serverTimestamp } from "firebase/firestore";
+import { 
+  Firestore, doc, collection, getDoc, setDoc, addDoc, 
+  serverTimestamp, getDocs, deleteDoc, writeBatch 
+} from "firebase/firestore";
 
 export interface SystemConfig {
   costo_por_vale: number;
@@ -55,4 +58,19 @@ export const registrarMovimiento = async (db: Firestore, movimiento: Omit<Movimi
   } catch (err) {
     console.error("Error logging movement:", err);
   }
+};
+
+/**
+ * Función para limpiar datos de prueba (Solo Admin)
+ */
+export const clearTestingData = async (db: Firestore) => {
+  const batch = writeBatch(db);
+  
+  const valesSnap = await getDocs(collection(db, "vales"));
+  valesSnap.forEach(d => batch.delete(d.ref));
+  
+  const movsSnap = await getDocs(collection(db, "movimientos_saldo"));
+  movsSnap.forEach(d => batch.delete(d.ref));
+  
+  await batch.commit();
 };

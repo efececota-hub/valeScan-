@@ -1,12 +1,11 @@
-
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Camera, Send, Smartphone, Loader2, CheckCircle2, 
+  Camera, Smartphone, Loader2, CheckCircle2, 
   AlertCircle, History, Clock, 
   MapPin, User as UserIcon, Wallet,
-  Image as ImageIcon, ExternalLink, Share2, 
+  Image as ImageIcon, Share2, 
   CheckSquare, Square, FileCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -56,6 +55,7 @@ export default function ValeScanApp() {
     origen: '', destino: '', placa: '', usuarioNombre: '',
     usuarioIdentificacion: '', usuarioCargo: '', conductor: '', 
     descripcionServicio: '', observaciones: '',
+    tipoVehiculo: '', valor: '', calificacion: ''
   });
 
   const [history, setHistory] = useState<any[]>([]);
@@ -237,19 +237,25 @@ export default function ValeScanApp() {
 
   const getPreFilledUrl = () => {
     if (!config.url_encuesta) return '#';
-    let baseUrl = config.url_encuesta;
-    if (baseUrl.includes('/viewform')) {
-      baseUrl = baseUrl.replace('/viewform', '/viewform');
-    }
+    let baseUrl = config.url_encuesta.trim();
+    
     const params = new URLSearchParams();
     VOUCHER_FIELDS.forEach(field => {
       const entryId = config.form_mapping[field.id];
-      if (entryId) {
-        params.append(entryId, (voucherData as any)[field.id] || '');
+      // Solo mapeamos si el ID empieza con entry. para evitar errores
+      if (entryId && entryId.startsWith('entry.')) {
+        const val = (voucherData as any)[field.id];
+        if (val !== undefined && val !== null && val.toString().trim() !== '') {
+          params.append(entryId, val.toString().trim());
+        }
       }
     });
+
+    const queryString = params.toString();
+    if (!queryString) return baseUrl;
+
     const connector = baseUrl.includes('?') ? '&' : '?';
-    return `${baseUrl}${connector}${params.toString()}`;
+    return `${baseUrl}${connector}${queryString}`;
   };
 
   const handleOpenForm = () => {
@@ -262,7 +268,6 @@ export default function ValeScanApp() {
     setLoading(true);
     setError(null);
     try {
-      // Registrar en el historial de vales
       await addDoc(collection(db, "vales"), {
         ...voucherData,
         fotoVoucher: previewUrl,
@@ -271,13 +276,11 @@ export default function ValeScanApp() {
         fechaRegistro: serverTimestamp()
       });
 
-      // Descontar del saldo del conductor
       const driverRef = doc(db, "conductores", currentDriver.id);
       await updateDoc(driverRef, {
         saldo: increment(-config.costo_por_vale)
       });
 
-      // Registrar movimiento de saldo
       await registrarMovimiento(db, {
         conductorDoc: currentDriver.documento,
         tipo: "descuento",
@@ -520,7 +523,7 @@ export default function ValeScanApp() {
 
             <div className="fixed bottom-0 left-0 right-0 p-4 bg-slate-950/90 border-t border-slate-800 flex gap-3 backdrop-blur-md z-40">
               <Button variant="outline" onClick={() => setStep('scan')} className="flex-1 h-14 font-black uppercase rounded-2xl">Volver</Button>
-              <Button disabled={!!duplicateAlert} onClick={handleOpenForm} className="flex-[2] h-14 bg-blue-600 font-black text-lg italic uppercase rounded-2xl shadow-lg shadow-blue-600/20">Continuar</Button>
+              <Button disabled={!!duplicateAlert} onClick={handleOpenForm} className="flex-[2] h-14 bg-blue-600 font-black text-lg italic uppercase rounded-2xl shadow-lg shadow-blue-600/20">Guardar y Abrir</Button>
             </div>
           </div>
         )}

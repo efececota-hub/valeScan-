@@ -14,11 +14,14 @@ export const VOUCHER_FIELDS = [
   { id: "area", label: "Área/Depto", placeholder: "Ej: Logística" },
   { id: "origen", label: "Origen", placeholder: "Lugar de recogida" },
   { id: "destino", label: "Destino", placeholder: "Lugar de destino" },
+  { id: "tipoVehiculo", label: "Tipo Vehículo", placeholder: "Ej: Camioneta, Van" },
   { id: "placa", label: "Placa", placeholder: "Ej: XYZ-123" },
   { id: "usuarioNombre", label: "Pasajero", placeholder: "Nombre completo" },
   { id: "usuarioIdentificacion", label: "ID Pasajero", placeholder: "Documento" },
   { id: "usuarioCargo", label: "Cargo", placeholder: "Ej: Gerente" },
   { id: "conductor", label: "Conductor", placeholder: "Nombre conductor" },
+  { id: "valor", label: "Valor Servicio", placeholder: "Monto del servicio" },
+  { id: "calificacion", label: "Calificación", placeholder: "1-5 o comentarios" },
   { id: "descripcionServicio", label: "Ruta/Servicio", placeholder: "Detalle de la ruta" },
   { id: "observaciones", label: "Observaciones", placeholder: "Notas adicionales" }
 ] as const;

@@ -21,11 +21,14 @@ const ExtractVoucherOutputSchema = z.object({
   area: z.string().describe('Área/Depto.'),
   origen: z.string().describe('Lugar recogida.'),
   destino: z.string().describe('Lugar destino.'),
+  tipoVehiculo: z.string().describe('Tipo de vehículo.'),
   placa: z.string().describe('Placa vehículo.'),
   usuarioNombre: z.string().describe('Nombre pasajero.'),
   usuarioIdentificacion: z.string().describe('ID pasajero.'),
   usuarioCargo: z.string().describe('Cargo pasajero.'),
   conductor: z.string().describe('Nombre conductor.'),
+  valor: z.string().describe('Valor del servicio.'),
+  calificacion: z.string().describe('Calificación si existe.'),
   descripcionServicio: z.string().describe('Ruta o servicio.'),
   observaciones: z.string().describe('Notas.'),
 });
@@ -37,7 +40,7 @@ const voucherPrompt = ai.definePrompt({
   input: { schema: ExtractVoucherInputSchema },
   output: { schema: ExtractVoucherOutputSchema },
   prompt: `Eres un asistente de extracción de datos para vales de transporte de alta precisión.
-Extrae la información de la imagen de forma estructurada. Sé lo más preciso posible con los nombres de pasajeros y placas.
+Extrae la información de la imagen de forma estructurada. Sé lo más preciso posible con nombres y números.
 Si un campo no es visible, usa "".
 
 Imagen: {{media url=photoDataUri}}`,

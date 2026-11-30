@@ -2,8 +2,41 @@ import { NextResponse } from 'next/server';
 
 /**
  * @fileOverview API avanzada para pre-llenado dinámico de Google Forms.
- * Implementa normalización de selecciones, formateo de fecha/hora y lógica específica para pasajeros.
+ * Implementa normalización de selecciones, formateo de fecha/hora, lógica de pasajeros
+ * y coincidencia difusa para el campo Solicitante con soporte de opción "Otros".
  */
+
+// Función de similitud de texto basada en la distancia de Levenshtein
+function getSimilarity(s1: string, s2: string): number {
+  const longer = s1.length > s2.length ? s1 : s2;
+  const shorter = s1.length > s2.length ? s2 : s1;
+  if (longer.length === 0) return 1.0;
+  
+  const editDistance = (str1: string, str2: string): number => {
+    str1 = str1.toLowerCase();
+    str2 = str2.toLowerCase();
+    const costs = new Array();
+    for (let i = 0; i <= str1.length; i++) {
+      let lastValue = i;
+      for (let j = 0; j <= str2.length; j++) {
+        if (i === 0) costs[j] = j;
+        else {
+          if (j > 0) {
+            let newValue = costs[j - 1];
+            if (str1.charAt(i - 1) !== str2.charAt(j - 1))
+              newValue = Math.min(Math.min(newValue, lastValue), costs[j]) + 1;
+            costs[j - 1] = lastValue;
+            lastValue = newValue;
+          }
+        }
+      }
+      if (i > 0) costs[str2.length] = lastValue;
+    }
+    return costs[str2.length];
+  };
+
+  return (longer.length - editDistance(longer, shorter)) / longer.length;
+}
 
 export async function POST(request: Request) {
   try {
@@ -89,7 +122,7 @@ export async function POST(request: Request) {
                             (title.includes("pasajero") || title.includes("usuario")) && 
                             !title.includes("nombre") && !title.includes("cantidad") && !title.includes("numero");
       
-      // REGLA: Búsqueda de Nombres de Pasajeros (Solo texto de nombres) - Exclusión estricta de N. Pasajeros
+      // REGLA: Búsqueda de Nombres de Pasajeros (Solo texto de nombres)
       const isNombrePasajeros = (title.includes("nombre") || title.includes("usuario") || title.includes("pasajero")) && 
                                 (title.includes("pasajero") || title.includes("servicio") || title.includes("usuario")) && 
                                 !isNumPasajeros && !isIdPasajeros &&
@@ -97,8 +130,11 @@ export async function POST(request: Request) {
                                 !title.includes("cantidad") && !title.includes("numero") && !title.includes("número") &&
                                 !title.includes("id") && !title.includes("identificacion") && !title.includes("identificación");
       
-      // REGLA: Hora de Salida Únicamente (Título "Hora" o descriptivos)
+      // REGLA: Hora de Salida Únicamente
       const isHoraSalida = title === "hora" || (title.includes("hora") && (title.includes("salida") || title.includes("inicio") || title.includes("recogida")));
+
+      // REGLA: Solicitante (Regla específica para fuzzy matching y Otros)
+      const isSolicitante = title.includes("solicitante") || title.includes("solicita") || title.includes("encargado");
 
       if (isNumPasajeros) {
         const namesStr = voucherData.usuarioNombre || "";
@@ -112,6 +148,8 @@ export async function POST(request: Request) {
         customValue = namesOnly;
       } else if (isHoraSalida) {
         matchedKey = "horaInicio";
+      } else if (isSolicitante) {
+        matchedKey = "solicitante";
       } else {
         for (const [label, key] of Object.entries(mappingTable)) {
           if (normalizeDisplay(title).includes(normalizeDisplay(label))) {
@@ -126,6 +164,34 @@ export async function POST(request: Request) {
       if (rawVal !== null && rawVal !== undefined) {
         let val = rawVal.toString().trim();
 
+        // Procesamiento específico para Solicitante con Fuzzy Matching y "Otros"
+        if (isSolicitante && optionsData && optionsData.length > 0) {
+          const valNorm = normalizeDisplay(val);
+          let bestMatch = null;
+          let bestScore = 0;
+
+          // Filtrar lista de opciones reales ignorando "Otros" genérico si existiera como entrada vacía
+          const validOptions = optionsData.filter((opt: any) => opt[0] && opt[0].trim() !== "");
+
+          for (const opt of validOptions) {
+            const optText = opt[0];
+            const score = getSimilarity(valNorm, normalizeDisplay(optText));
+            if (score > bestScore) {
+              bestScore = score;
+              bestMatch = optText;
+            }
+          }
+
+          if (bestScore >= 0.75 && bestMatch) {
+            params.set(`entry.${entryId}`, bestMatch);
+          } else {
+            // Activar la opción "Otros" mediante parámetros de pre-llenado de Google Forms
+            params.set(`entry.${entryId}`, "__other_option__");
+            params.set(`entry.${entryId}.other_option_response`, val);
+          }
+          continue; // Salta al siguiente item
+        }
+
         if (matchedKey === "placa") {
           val = val.replace(/[\s-]/g, "").toUpperCase();
         }
@@ -138,7 +204,6 @@ export async function POST(request: Request) {
           }
         } 
         else if (isHoraSalida) {
-          // Normalizar separadores punto o espacio antes de procesar
           const normalizedTime = val.replace('.', ':').replace(/\s+/g, ' ');
           const timeMatch = normalizedTime.match(/(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?/i);
           if (timeMatch) {
@@ -152,7 +217,6 @@ export async function POST(request: Request) {
             const mStr = min.padStart(2, '0');
             val = `${hStr}:${mStr}`;
             
-            // Si es campo nativo de Hora (Tipo 10), pre-llenar sub-campos de Google Forms
             if (type === 10) {
               params.set(`entry.${entryId}_hour`, hStr);
               params.set(`entry.${entryId}_minute`, mStr);
@@ -166,6 +230,7 @@ export async function POST(request: Request) {
 
           const exactOption = optionsData.find((opt: any) => {
             const optText = opt[0];
+            if (!optText) return false;
             const optNorm = normalize(optText);
             if (isMarcopoloInput && (optNorm.includes("marcopolo") || optNorm.includes("superpolo"))) {
               return true;
@@ -177,8 +242,8 @@ export async function POST(request: Request) {
             params.set(`entry.${entryId}`, exactOption[0]);
           } else {
             const partialMatch = optionsData.find((opt: any) => 
-              normalizeDisplay(val).includes(normalizeDisplay(opt[0])) || 
-              normalizeDisplay(opt[0]).includes(normalizeDisplay(val))
+              opt[0] && (normalizeDisplay(val).includes(normalizeDisplay(opt[0])) || 
+              normalizeDisplay(opt[0]).includes(normalizeDisplay(val)))
             );
             params.set(`entry.${entryId}`, partialMatch ? partialMatch[0] : val);
           }

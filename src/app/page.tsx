@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
   Camera, Send, Smartphone, Loader2, CheckCircle2, 
   AlertCircle, History, Clock, 
-  ChevronRight, CheckSquare, Square, Share2, Wallet
+  ChevronRight, CheckSquare, Square, Share2, Wallet,
+  Image as ImageIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,6 +57,7 @@ export default function ValeScanApp() {
   const [expandedVoucher, setExpandedVoucher] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileGalleryRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -338,14 +340,45 @@ export default function ValeScanApp() {
                   </div>
                 </div>
               ) : (
-                <div 
-                  className="w-full aspect-[4/5] rounded-[2.5rem] border-2 border-dashed border-slate-800 bg-slate-900/30 flex flex-col items-center justify-center cursor-pointer hover:border-blue-500 group"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Camera className="w-16 h-16 text-blue-500 mb-4 group-hover:scale-110 transition-transform" />
-                  <h2 className="text-2xl font-black italic uppercase">Escanear Vale</h2>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase mt-2">Escanea el vale físico</p>
-                  <input type="file" accept="image/*" capture="environment" className="hidden" ref={fileInputRef} onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} />
+                <div className="space-y-4">
+                  <div 
+                    className="w-full aspect-[4/5] rounded-[2.5rem] border-2 border-dashed border-slate-800 bg-slate-900/30 flex flex-col items-center justify-center cursor-pointer hover:border-blue-500 group"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <Camera className="w-16 h-16 text-blue-500 mb-4 group-hover:scale-110 transition-transform" />
+                    <h2 className="text-2xl font-black italic uppercase">Tomar Foto</h2>
+                    <p className="text-[10px] text-slate-500 font-bold uppercase mt-2">Usar la cámara del celular</p>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      capture="environment" 
+                      className="hidden" 
+                      ref={fileInputRef} 
+                      onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} 
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-3">
+                    <div className="relative">
+                      <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-slate-800"></span></div>
+                      <div className="relative flex justify-center text-[10px] uppercase"><span className="bg-slate-950 px-2 text-slate-500 font-black">O TAMBIÉN</span></div>
+                    </div>
+
+                    <Button 
+                      variant="outline" 
+                      className="w-full h-16 rounded-2xl border-slate-800 bg-slate-900/50 hover:bg-slate-900 font-black italic uppercase text-slate-400"
+                      onClick={() => fileGalleryRef.current?.click()}
+                    >
+                      <ImageIcon className="w-5 h-5 mr-2" /> Subir desde Galería
+                      <input 
+                        type="file" 
+                        accept="image/*" 
+                        className="hidden" 
+                        ref={fileGalleryRef} 
+                        onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} 
+                      />
+                    </Button>
+                  </div>
                 </div>
               )}
             </TabsContent>

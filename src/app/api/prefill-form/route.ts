@@ -80,7 +80,7 @@ export async function POST(request: Request) {
 
       // REGLA: Búsqueda de Número/Cantidad de Pasajeros (Cálculo por conteo de nombres)
       const isNumPasajeros = (
-        (title.includes("numero") || title.includes("número") || title.includes("cantidad") || title.includes("total")) && 
+        (title.includes("numero") || title.includes("número") || title.includes("cantidad") || title.includes("total") || title.startsWith("n.") || title.startsWith("no.") || title.includes("n pasajeros")) && 
         (title.includes("pasajero") || title.includes("usuario"))
       ) && !title.includes("nombre") && !title.includes("id") && !title.includes("identificacion") && !title.includes("identificación");
       
@@ -89,10 +89,13 @@ export async function POST(request: Request) {
                             (title.includes("pasajero") || title.includes("usuario")) && 
                             !title.includes("nombre") && !title.includes("cantidad") && !title.includes("numero");
       
-      // REGLA: Búsqueda de Nombres de Pasajeros (Solo texto de nombres)
+      // REGLA: Búsqueda de Nombres de Pasajeros (Solo texto de nombres) - Exclusión estricta de N. Pasajeros
       const isNombrePasajeros = (title.includes("nombre") || title.includes("usuario") || title.includes("pasajero")) && 
                                 (title.includes("pasajero") || title.includes("servicio") || title.includes("usuario")) && 
-                                !isNumPasajeros && !isIdPasajeros;
+                                !isNumPasajeros && !isIdPasajeros &&
+                                !title.startsWith("n.") && !title.startsWith("no.") &&
+                                !title.includes("cantidad") && !title.includes("numero") && !title.includes("número") &&
+                                !title.includes("id") && !title.includes("identificacion") && !title.includes("identificación");
       
       // REGLA: Hora de Salida Únicamente
       const isHoraSalida = title.includes("hora") && (title.includes("salida") || title.includes("inicio") || title.includes("recogida"));

@@ -281,7 +281,6 @@ export default function ValeScanApp() {
   const handleOpenForm = async () => {
     setLoading(true);
     try {
-      // Intentar pre-llenado dinámico mediante el servidor
       const response = await fetch('/api/prefill-form', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -296,7 +295,6 @@ export default function ValeScanApp() {
       if (data.url) {
         window.open(data.url, '_blank');
       } else {
-        // Fallback al método local si la API falla
         window.open(getPreFilledUrl(), '_blank');
       }
       setStep('awaiting_form');
@@ -366,6 +364,58 @@ export default function ValeScanApp() {
     setSelectedVales(prev => 
       prev.includes(id) ? prev.filter(v => v !== id) : [...prev, id]
     );
+  };
+
+  const getNarrativeText = () => {
+    const parts = [];
+    if (voucherData.fecha) parts.push(`El ${voucherData.fecha}`);
+    if (voucherData.horaInicio) parts.push(`a las ${voucherData.horaInicio}`);
+    parts.push(`se realizó el servicio de transporte`);
+    if (voucherData.numeroVale) parts.push(`(vale ${voucherData.numeroVale})`);
+    
+    if (voucherData.cliente) {
+      let clientPart = `para el cliente ${voucherData.cliente}`;
+      if (voucherData.centroCostos) clientPart += ` (centro de costos ${voucherData.centroCostos})`;
+      parts.push(clientPart);
+    }
+
+    if (voucherData.solicitante) {
+      let solPart = `solicitado por ${voucherData.solicitante}`;
+      if (voucherData.area) solPart += ` del área de ${voucherData.area}`;
+      parts.push(solPart);
+    }
+
+    if (voucherData.placa) parts.push(`con vehículo de placa ${voucherData.placa}`);
+    if (voucherData.conductor) parts.push(`conducido por ${voucherData.conductor}`);
+    if (voucherData.origen) parts.push(`desde ${voucherData.origen}`);
+    if (voucherData.destino) parts.push(`hasta ${voucherData.destino}`);
+
+    const names = (voucherData.usuarioNombre || "").split(/[,/]| y /).filter((n: string) => n.trim().length > 0);
+    const ids = (voucherData.usuarioIdentificacion || "").split(/[,/]| y /).filter((n: string) => n.trim().length > 0);
+    const cargos = (voucherData.usuarioCargo || "").split(/[,/]| y /).filter((n: string) => n.trim().length > 0);
+
+    if (names.length > 0) {
+      let passText = `transportando a ${names.length} pasajeros: `;
+      const passParts = names.map((name: string, i: number) => {
+        let p = name.trim();
+        const id = ids[i]?.trim();
+        const cargo = cargos[i]?.trim();
+        if (id || cargo) {
+          p += ` (`;
+          if (id) p += `ID ${id}`;
+          if (id && cargo) p += `, `;
+          if (cargo) p += cargo;
+          p += `)`;
+        }
+        return p;
+      });
+      passText += passParts.join(" y ");
+      parts.push(passText);
+    }
+
+    if (voucherData.horaFinal) parts.push(`con hora final ${voucherData.horaFinal}.`);
+    
+    return parts.join(" ").replace(/\s+/g, " ").trim();
   };
 
   if (!mounted) return null;
@@ -536,6 +586,13 @@ export default function ValeScanApp() {
                 <img src={previewUrl} alt="Vista previa" className="w-full h-full object-contain" />
               </div>
             )}
+
+            <div className="bg-slate-900/50 border border-slate-800 p-4 rounded-2xl">
+              <p className="text-[10px] font-black text-blue-500 uppercase mb-2 italic">Resumen Narrativo</p>
+              <p className="text-xs text-slate-200 italic leading-relaxed">
+                {getNarrativeText()}
+              </p>
+            </div>
 
             {duplicateAlert && (
               <div className="bg-red-600/20 border border-red-600 p-4 rounded-2xl flex items-start gap-3">

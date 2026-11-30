@@ -347,21 +347,60 @@ export default function ValeScanApp() {
     }
   };
 
-  const handleShareWhatsApp = () => {
+  const handleShareWhatsApp = async () => {
     const selectedItems = history.filter(v => selectedVales.includes(v.id));
     if (selectedItems.length === 0) return;
 
-    let text = `🚀 *VALESCAN - RESUMEN DE SERVICIOS*\n\n`;
+    // 1. Encabezado fuera de la lista
+    let text = `Conductor: ${currentDriver?.nombre}\n\n`;
+
+    // 2. Filas de vales seleccionados
     selectedItems.forEach((v, idx) => {
-      text += `*${idx + 1}. Vale #${v.numeroVale}*\n`;
+      text += `* Vale #${v.numeroVale} *\n`;
       text += `📅 Fecha: ${v.fecha}\n`;
+      text += `📍 Descripción del servicio: ${v.origen} → ${v.destino}\n`;
       text += `🏢 Cliente: ${v.cliente}\n`;
-      text += `👤 Pasajero: ${v.usuarioNombre}\n`;
-      text += `📍 Ruta: ${v.origen} ➔ ${v.destino}\n`;
+      text += `⏰ Hora: ${v.horaInicio}\n`;
       text += `--------------------------\n`;
     });
     text += `\nGenerado por ValeScan App.`;
 
+    // 3. Manejo de fotos mediante navigator.share si es compatible
+    const files: File[] = [];
+    
+    // Verificamos si navigator.share soporta archivos
+    const canShareFiles = typeof navigator !== 'undefined' && 
+                        navigator.canShare && 
+                        navigator.canShare({ files: [new File([], 'test.jpg', { type: 'image/jpeg' })] });
+
+    if (canShareFiles) {
+      setLoading(true);
+      try {
+        for (const v of selectedItems) {
+          if (v.fotoVoucher) {
+            const res = await fetch(v.fotoVoucher);
+            const blob = await res.blob();
+            files.push(new File([blob], `vale-${v.numeroVale}.jpg`, { type: 'image/jpeg' }));
+          }
+        }
+        
+        if (files.length > 0) {
+          await navigator.share({
+            title: 'Resumen de Servicios ValeScan',
+            text: text,
+            files: files
+          });
+          setLoading(false);
+          return; // Salimos si logramos compartir con archivos
+        }
+      } catch (err) {
+        console.error("Error al procesar archivos para compartir:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    // Fallback: Abrir WhatsApp solo con texto
     const encodedText = encodeURIComponent(text);
     window.open(`https://wa.me/?text=${encodedText}`, '_blank');
   };
@@ -527,7 +566,7 @@ export default function ValeScanApp() {
                   </Button>
                   {isSelectionMode && selectedVales.length > 0 && (
                     <Button size="sm" onClick={handleShareWhatsApp} className="bg-green-600 h-8 text-[10px] font-black uppercase">
-                      <Share2 className="w-3 h-3 mr-1" /> WhatsApp ({selectedVales.length})
+                      <Share2 className="w-3 h-3 mr-1" /> Compartir ({selectedVales.length})
                     </Button>
                   )}
                 </div>
@@ -568,7 +607,7 @@ export default function ValeScanApp() {
         {loading && (
           <div className="py-20 flex flex-col items-center gap-4">
             <Loader2 className="w-12 h-12 animate-spin text-blue-500" />
-            <p className="text-xs font-black uppercase italic text-slate-500 animate-pulse">Procesando con IA...</p>
+            <p className="text-xs font-black uppercase italic text-slate-500 animate-pulse">Procesando...</p>
           </div>
         )}
 

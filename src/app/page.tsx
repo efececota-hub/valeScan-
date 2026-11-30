@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -243,7 +244,6 @@ export default function ValeScanApp() {
   const getPreFilledUrl = () => {
     let baseUrl = config.url_encuesta?.trim() || TARGET_FORM_URL;
     
-    // Asegurar que usamos /viewform para pre-llenado
     if (baseUrl.includes('docs.google.com/forms') && (baseUrl.endsWith('/edit') || baseUrl.endsWith('/viewform'))) {
       baseUrl = baseUrl.replace(/\/(edit|viewform)$/, '/viewform');
     } else if (baseUrl.includes('docs.google.com/forms') && !baseUrl.includes('/viewform')) {
@@ -278,9 +278,35 @@ export default function ValeScanApp() {
     return finalUrl;
   };
 
-  const handleOpenForm = () => {
-    window.open(getPreFilledUrl(), '_blank');
-    setStep('awaiting_form');
+  const handleOpenForm = async () => {
+    setLoading(true);
+    try {
+      // Intentar pre-llenado dinámico mediante el servidor
+      const response = await fetch('/api/prefill-form', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          voucherData,
+          formUrl: config.url_encuesta || TARGET_FORM_URL
+        })
+      });
+
+      const data = await response.json();
+      
+      if (data.url) {
+        window.open(data.url, '_blank');
+      } else {
+        // Fallback al método local si la API falla
+        window.open(getPreFilledUrl(), '_blank');
+      }
+      setStep('awaiting_form');
+    } catch (err) {
+      console.error("Prefill API failed, using fallback:", err);
+      window.open(getPreFilledUrl(), '_blank');
+      setStep('awaiting_form');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleFinalConfirm = async () => {

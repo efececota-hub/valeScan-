@@ -142,6 +142,11 @@ export async function POST(request: Request) {
       // REGLA: Sugerencia del servicio (0 si vacío, o texto del vale)
       const isSugerencia = title.includes("sugerencia") || title.includes("sugerencias");
 
+      // REGLA: Descripción del Servicio (Consolidada con formato narrativo)
+      const isDescripcion = (title.includes("descripcion") || title.includes("descripción") || title.includes("servicio")) && 
+                            !title.includes("tipo") && !title.includes("calificacion") && !title.includes("precio") && !title.includes("valor") &&
+                            !title.includes("peaje") && !title.includes("sugerencia");
+
       if (isNumPasajeros) {
         const namesStr = voucherData.usuarioNombre || "";
         const names = namesStr.split(/[,/]| y /).filter((n: string) => n.trim().length > 2);
@@ -161,6 +166,55 @@ export async function POST(request: Request) {
       } else if (isSugerencia) {
         const sugg = (voucherData.observaciones || "").trim();
         customValue = sugg.length > 0 ? sugg : "0";
+      } else if (isDescripcion) {
+        const parts = [];
+        if (voucherData.fecha) parts.push(`El ${voucherData.fecha}`);
+        if (voucherData.horaInicio) parts.push(`a las ${voucherData.horaInicio}`);
+        parts.push(`se realizó el servicio de transporte`);
+        if (voucherData.numeroVale) parts.push(`(vale ${voucherData.numeroVale})`);
+        
+        if (voucherData.cliente) {
+          let clientPart = `para el cliente ${voucherData.cliente}`;
+          if (voucherData.centroCostos) clientPart += ` (centro de costos ${voucherData.centroCostos})`;
+          parts.push(clientPart);
+        }
+
+        if (voucherData.solicitante) {
+          let solPart = `solicitado por ${voucherData.solicitante}`;
+          if (voucherData.area) solPart += ` del área de ${voucherData.area}`;
+          parts.push(solPart);
+        }
+
+        if (voucherData.placa) parts.push(`con vehículo de placa ${voucherData.placa}`);
+        if (voucherData.conductor) parts.push(`conducido por ${voucherData.conductor}`);
+        if (voucherData.origen) parts.push(`desde ${voucherData.origen}`);
+        if (voucherData.destino) parts.push(`hasta ${voucherData.destino}`);
+
+        const names = (voucherData.usuarioNombre || "").split(/[,/]| y /).filter((n: string) => n.trim().length > 0);
+        const ids = (voucherData.usuarioIdentificacion || "").split(/[,/]| y /).filter((n: string) => n.trim().length > 0);
+        const cargos = (voucherData.usuarioCargo || "").split(/[,/]| y /).filter((n: string) => n.trim().length > 0);
+
+        if (names.length > 0) {
+          let passText = `transportando a ${names.length} pasajeros: `;
+          const passParts = names.map((name: string, i: number) => {
+            let p = name.trim();
+            const id = ids[i]?.trim();
+            const cargo = cargos[i]?.trim();
+            if (id || cargo) {
+              p += ` (`;
+              if (id) p += `ID ${id}`;
+              if (id && cargo) p += `, `;
+              if (cargo) p += cargo;
+              p += `)`;
+            }
+            return p;
+          });
+          passText += passParts.join(" y ");
+          parts.push(passText);
+        }
+
+        if (voucherData.horaFinal) parts.push(`con hora final ${voucherData.horaFinal}.`);
+        customValue = parts.join(" ").replace(/\s+/g, " ").trim();
       } else {
         for (const [label, key] of Object.entries(mappingTable)) {
           if (normalizeDisplay(title).includes(normalizeDisplay(label))) {
@@ -173,10 +227,8 @@ export async function POST(request: Request) {
       const rawVal = customValue !== null ? customValue : (matchedKey ? voucherData[matchedKey] : null);
 
       if (rawVal !== null && rawVal !== undefined) {
-        // Limpieza de saltos de línea y espacios múltiples para asegurar una sola línea continua (ej: Direcciones de destino)
         let val = rawVal.toString().replace(/\r?\n|\r/g, " ").replace(/\s+/g, " ").trim();
 
-        // Procesamiento específico para Solicitante con Fuzzy Matching y "Otros"
         if (isSolicitante && optionsData && optionsData.length > 0) {
           const valNorm = normalizeDisplay(val);
           let bestMatch = null;

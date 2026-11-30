@@ -323,10 +323,9 @@ export default function ValeScanApp() {
       const { default: jsPDF } = await import('jspdf');
       const { default: autoTable } = await import('jspdf-autotable');
 
-      const doc = new jsPDF('l', 'mm', 'a4'); // Landscape (Apaisado)
+      const doc = new jsPDF('l', 'mm', 'a4');
       const generationDate = new Date().toLocaleString();
       
-      // Encabezado
       doc.setFont("helvetica", "bold");
       doc.setFontSize(20);
       doc.text('PLANILLA DE SERVICIOS', 14, 22);
@@ -334,13 +333,12 @@ export default function ValeScanApp() {
       doc.setFontSize(10);
       doc.setFont("helvetica", "normal");
       doc.text(`Conductor: ${currentDriver?.nombre || 'N/A'}`, 14, 32);
-      doc.text(`Fecha de generacion: ${generationDate}`, 14, 38);
+      doc.text(`Fecha de generación: ${generationDate}`, 14, 38);
 
-      // Mapeo de datos evitando caracteres especiales y usando saltos de línea para direcciones
       const tableData = selectedItems.map(v => [
         v.fecha || '',
         v.origen || '',
-        (v.destino || '').replace(/\s*\/\s*/g, '\n'), // Salto de línea por cada destino
+        (v.destino || '').replace(/\s*\/\s*/g, '\n'),
         `#${v.numeroVale || ''}`,
         v.cliente || '',
         v.horaInicio || '',
@@ -348,7 +346,6 @@ export default function ValeScanApp() {
         v.tiempoEspera && v.tiempoEspera !== "0" ? v.tiempoEspera : '-'
       ]);
 
-      // Generar tabla con anchos optimizados
       autoTable(doc, {
         startY: 45,
         head: [['Fecha', 'Origen', 'Destino', 'N. Vale', 'Cliente', 'Hora', 'Peajes', 'T. Espera']],
@@ -363,28 +360,26 @@ export default function ValeScanApp() {
           valign: 'middle' 
         },
         columnStyles: {
-          0: { cellWidth: 22 }, // Fecha
-          1: { cellWidth: 45 }, // Origen
-          2: { cellWidth: 80 }, // Destino (máximo espacio)
-          3: { cellWidth: 18 }, // N. Vale
-          4: { cellWidth: 30 }, // Cliente
-          5: { cellWidth: 22 }, // Hora
-          6: { cellWidth: 20 }, // Peajes
-          7: { cellWidth: 22 }  // T. Espera
+          0: { cellWidth: 22 },
+          1: { cellWidth: 45 },
+          2: { cellWidth: 80 },
+          3: { cellWidth: 18 },
+          4: { cellWidth: 30 },
+          5: { cellWidth: 22 },
+          6: { cellWidth: 20 },
+          7: { cellWidth: 22 }
         }
       });
 
-      // Información final
       const finalY = (doc as any).lastAutoTable.finalY + 10;
       doc.setFont("helvetica", "bold");
       doc.text(`Total de servicios: ${selectedItems.length}`, 14, finalY);
 
-      // Sección de soportes fotográficos
       const photos = selectedItems.filter(v => v.fotoVoucher);
       if (photos.length > 0) {
         doc.addPage('p', 'a4');
         doc.setFontSize(16);
-        doc.text('Soporte fotografico de vales', 14, 22);
+        doc.text('Soporte fotográfico de vales', 14, 22);
         
         let yPos = 35;
         for (const v of photos) {
@@ -396,8 +391,10 @@ export default function ValeScanApp() {
           doc.setFontSize(10);
           doc.text(`Vale #${v.numeroVale}`, 14, yPos);
           try {
-            doc.addImage(v.fotoVoucher, 'JPEG', 14, yPos + 5, 80, 60);
-            yPos += 75;
+            if (v.fotoVoucher && v.fotoVoucher.startsWith('data:image')) {
+              doc.addImage(v.fotoVoucher, 'JPEG', 14, yPos + 5, 80, 60);
+              yPos += 75;
+            }
           } catch (e) {
             console.error("Error adding image to PDF:", e);
             yPos += 15;
@@ -408,18 +405,25 @@ export default function ValeScanApp() {
       const pdfBlob = doc.output('blob');
       const pdfFile = new File([pdfBlob], 'planilla-servicios.pdf', { type: 'application/pdf' });
 
-      // Compartir o descargar
+      let shared = false;
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-        await navigator.share({
-          files: [pdfFile],
-          title: 'Planilla de Servicios',
-          text: `Planilla de servicios de ${currentDriver?.nombre}`
-        });
-      } else {
+        try {
+          await navigator.share({
+            files: [pdfFile],
+            title: 'Planilla de Servicios',
+            text: `Planilla de servicios de ${currentDriver?.nombre}`
+          });
+          shared = true;
+        } catch (shareErr) {
+          console.log("Share failed or cancelled, falling back to download.");
+        }
+      }
+
+      if (!shared) {
         const url = URL.createObjectURL(pdfBlob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `Planilla_${currentDriver?.nombre.replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`;
+        link.download = `Planilla_${(currentDriver?.nombre || 'Servicios').replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);

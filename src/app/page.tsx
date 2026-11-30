@@ -28,6 +28,8 @@ import { VOUCHER_FIELDS, DEFAULT_SURVEY_URL } from '@/lib/constants';
 type AppStep = 'auth' | 'scan' | 'review' | 'awaiting_form' | 'success';
 type AuthMode = 'login' | 'register' | 'pending';
 
+const TARGET_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSc4ag0R1orEVM7e0l-bP_pjQteL6X0jN7ORafj0sH1p9cW8rA/viewform";
+
 export default function ValeScanApp() {
   const router = useRouter();
   const { db, isReady } = useFirebase();
@@ -43,7 +45,7 @@ export default function ValeScanApp() {
   const [currentDriver, setCurrentDriver] = useState<any>(null);
   const [config, setConfig] = useState<any>({
     costo_por_vale: 500,
-    url_encuesta: DEFAULT_SURVEY_URL,
+    url_encuesta: TARGET_FORM_URL,
     form_mapping: {}
   });
 
@@ -77,6 +79,9 @@ export default function ValeScanApp() {
     const init = async () => {
       try {
         const cfg = await getGlobalConfig(db);
+        if (!cfg.url_encuesta || cfg.url_encuesta === DEFAULT_SURVEY_URL) {
+          cfg.url_encuesta = TARGET_FORM_URL;
+        }
         setConfig(cfg);
 
         const savedDriverStr = localStorage.getItem('valescan_current_driver');
@@ -236,40 +241,32 @@ export default function ValeScanApp() {
   };
 
   const getPreFilledUrl = () => {
-    if (!config.url_encuesta) return '#';
-    let baseUrl = config.url_encuesta.trim();
+    let baseUrl = config.url_encuesta?.trim() || TARGET_FORM_URL;
     
-    // Google Forms requiere la URL de /viewform para el pre-llenado.
-    // Los enlaces cortos (forms.gle) no siempre procesan parámetros correctamente.
-    // Si la URL termina en /edit, la cambiamos a /viewform.
-    if (baseUrl.includes('docs.google.com/forms') && baseUrl.endsWith('/edit')) {
-      baseUrl = baseUrl.replace(/\/edit$/, '/viewform');
+    // Asegurar que usamos /viewform para pre-llenado
+    if (baseUrl.includes('docs.google.com/forms') && (baseUrl.endsWith('/edit') || baseUrl.endsWith('/viewform'))) {
+      baseUrl = baseUrl.replace(/\/(edit|viewform)$/, '/viewform');
+    } else if (baseUrl.includes('docs.google.com/forms') && !baseUrl.includes('/viewform')) {
+      baseUrl = baseUrl.replace(/\/$/, '') + '/viewform';
     }
 
-    const queryParts: string[] = [];
-    queryParts.push('usp=pp_url'); // Parámetro estándar de pre-llenado
-
+    const queryParts: string[] = ['usp=pp_url'];
     const mapping = config.form_mapping || {};
 
     VOUCHER_FIELDS.forEach(field => {
       let entryId = mapping[field.id];
       if (entryId) {
         entryId = entryId.trim();
-        // Asegurar prefijo entry.
         const finalEntryId = entryId.startsWith('entry.') ? entryId : `entry.${entryId}`;
         const val = (voucherData as any)[field.id];
         
         if (val !== undefined && val !== null && val.toString().trim() !== '') {
-          // Codificamos el valor para evitar que caracteres especiales rompan la URL
           queryParts.push(`${finalEntryId}=${encodeURIComponent(val.toString().trim())}`);
         }
       }
     });
 
     const queryString = queryParts.join('&');
-    if (queryParts.length <= 1) return baseUrl;
-
-    // Manejo de URL base para añadir los parámetros correctamente
     const [urlMain, fragment] = baseUrl.split('#');
     const connector = urlMain.includes('?') ? '&' : '?';
     let finalUrl = `${urlMain}${connector}${queryString}`;

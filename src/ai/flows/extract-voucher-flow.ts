@@ -41,6 +41,9 @@ const voucherPrompt = ai.definePrompt({
   output: { schema: ExtractVoucherOutputSchema },
   prompt: `Eres un asistente de extracción de datos para vales de transporte de alta precisión.
 Extrae la información de la imagen de forma estructurada. Sé lo más preciso posible con nombres y números.
+
+IMPORTANTE: Si una dirección (origen/destino) o cualquier campo está dividido en dos líneas o renglones en el papel, únelos en un solo texto continuo y coherente. No descartes la información del segundo renglón.
+
 Si un campo no es visible, usa "".
 
 Imagen: {{media url=photoDataUri}}`,

@@ -173,7 +173,8 @@ export async function POST(request: Request) {
       const rawVal = customValue !== null ? customValue : (matchedKey ? voucherData[matchedKey] : null);
 
       if (rawVal !== null && rawVal !== undefined) {
-        let val = rawVal.toString().trim();
+        // Limpieza de saltos de línea y espacios múltiples para asegurar una sola línea continua (ej: Direcciones de destino)
+        let val = rawVal.toString().replace(/\r?\n|\r/g, " ").replace(/\s+/g, " ").trim();
 
         // Procesamiento específico para Solicitante con Fuzzy Matching y "Otros"
         if (isSolicitante && optionsData && optionsData.length > 0) {

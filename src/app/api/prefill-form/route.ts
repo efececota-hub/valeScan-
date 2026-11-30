@@ -1,4 +1,3 @@
-
 import { NextResponse } from 'next/server';
 
 /**
@@ -72,25 +71,24 @@ export async function POST(request: Request) {
       const title = (item[1] || "").toLowerCase().trim();
       const entryId = item[4]?.[0]?.[0];
       const type = item[3]; 
-      const options = item[4]?.[0]?.[1]; 
+      const optionsData = item[4]?.[0]?.[1]; 
 
       if (!entryId) continue;
 
       let matchedKey = "";
       let customValue = null;
 
-      // REGLA: Búsqueda de Número de Pasajeros (Conteo de nombres)
+      // REGLA: Búsqueda de Número de Pasajeros (Cálculo por nombres)
       const isNumPasajeros = (title.includes("numero") || title.includes("cantidad") || title.includes("total")) && (title.includes("pasajero") || title.includes("usuario"));
       
       // REGLA: Búsqueda de ID de Pasajeros (Solo números)
       const isIdPasajeros = (title.includes("id") || title.includes("identificacion") || title.includes("cedula") || title.includes("documento")) && (title.includes("pasajero") || title.includes("usuario"));
       
-      // REGLA: Hora de Salida Únicamente (Ignora hora final)
+      // REGLA: Hora de Salida Únicamente
       const isHoraSalida = title.includes("hora") && (title.includes("salida") || title.includes("inicio") || title.includes("recogida"));
 
       if (isNumPasajeros) {
         const namesStr = voucherData.usuarioNombre || "";
-        // Dividimos por comas, slashes o la palabra " y " para contar pasajeros reales
         const names = namesStr.split(/[,/]| y /).filter((n: string) => n.trim().length > 2);
         customValue = (names.length || 1).toString();
       } else if (isIdPasajeros) {
@@ -112,17 +110,21 @@ export async function POST(request: Request) {
       if (rawVal !== null && rawVal !== undefined) {
         let val = rawVal.toString().trim();
 
+        // Normalización de Placa
         if (matchedKey === "placa") {
           val = val.replace(/[\s-]/g, "").toUpperCase();
         }
 
+        // Formateo de Fecha (AAAA-MM-DD)
         if (title.includes("fecha")) {
           const dateMatch = val.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
           if (dateMatch) {
             const [_, d, m, y] = dateMatch;
             val = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
           }
-        } else if (isHoraSalida) {
+        } 
+        // Formateo de Hora (24h)
+        else if (isHoraSalida) {
           const timeMatch = val.match(/(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?/);
           if (timeMatch) {
             let [_, h, min, meridiem] = timeMatch;
@@ -135,6 +137,7 @@ export async function POST(request: Request) {
             const mStr = min.padStart(2, '0');
             val = `${hStr}:${mStr}`;
             
+            // Si es campo nativo de hora (tipo 10) en Google Forms
             if (type === 10) {
               params.set(`entry.${entryId}_hour`, hStr);
               params.set(`entry.${entryId}_minute`, mStr);
@@ -142,26 +145,34 @@ export async function POST(request: Request) {
           }
         }
 
-        if (options && options.length > 0) {
+        // Manejo de Opciones de Selección (Radios, Desplegables, Casillas)
+        if (optionsData && optionsData.length > 0) {
           const normalizedVal = normalize(val);
-          const isMarcopolo = normalizedVal.includes("marcopolo") || normalizedVal.includes("superpolo");
+          const isMarcopoloInput = normalizedVal.includes("marcopolo") || normalizedVal.includes("superpolo");
 
-          const exactOption = options.find((opt: any) => {
-            const optNorm = normalize(opt[0]);
-            if (isMarcopolo && (optNorm.includes("marcopolo") || optNorm.includes("superpolo"))) return true;
+          // Buscamos la opción exacta en el formulario
+          const exactOption = optionsData.find((opt: any) => {
+            const optText = opt[0];
+            const optNorm = normalize(optText);
+            // Regla especial para Marcopolo/Superpolo
+            if (isMarcopoloInput && (optNorm.includes("marcopolo") || optNorm.includes("superpolo"))) {
+              return true;
+            }
             return optNorm === normalizedVal;
           });
           
           if (exactOption) {
             params.set(`entry.${entryId}`, exactOption[0]);
           } else {
-            const partialMatch = options.find((opt: any) => 
+            // Coincidencia flexible si no hay exacta
+            const partialMatch = optionsData.find((opt: any) => 
               normalizeDisplay(val).includes(normalizeDisplay(opt[0])) || 
               normalizeDisplay(opt[0]).includes(normalizeDisplay(val))
             );
             params.set(`entry.${entryId}`, partialMatch ? partialMatch[0] : val);
           }
         } else {
+          // Campo de texto normal
           params.set(`entry.${entryId}`, val);
         }
       }

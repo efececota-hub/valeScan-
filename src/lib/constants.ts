@@ -21,6 +21,8 @@ export const VOUCHER_FIELDS = [
   { id: "usuarioCargo", label: "Cargo", placeholder: "Ej: Gerente" },
   { id: "conductor", label: "Conductor", placeholder: "Nombre conductor" },
   { id: "valor", label: "Valor Servicio", placeholder: "Monto del servicio" },
+  { id: "peajes", label: "Peajes", placeholder: "Monto peajes" },
+  { id: "tiempoEspera", label: "T. Espera", placeholder: "Tiempo espera" },
   { id: "calificacion", label: "Calificación", placeholder: "1-5 o comentarios" },
   { id: "descripcionServicio", label: "Ruta/Servicio", placeholder: "Detalle de la ruta" },
   { id: "observaciones", label: "Observaciones", placeholder: "Notas adicionales" }

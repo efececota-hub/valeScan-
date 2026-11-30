@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -57,7 +56,8 @@ export default function ValeScanApp() {
     origen: '', destino: '', placa: '', usuarioNombre: '',
     usuarioIdentificacion: '', usuarioCargo: '', conductor: '', 
     descripcionServicio: '', observaciones: '',
-    tipoVehiculo: '', valor: '', calificacion: ''
+    tipoVehiculo: '', valor: '', calificacion: '',
+    peajes: '', tiempoEspera: ''
   });
 
   const [history, setHistory] = useState<any[]>([]);
@@ -323,7 +323,7 @@ export default function ValeScanApp() {
       const { default: jsPDF } = await import('jspdf');
       const { default: autoTable } = await import('jspdf-autotable');
 
-      const doc = new jsPDF();
+      const doc = new jsPDF('l', 'mm', 'a4'); // Paisaje para mayor espacio
       const generationDate = new Date().toLocaleString();
       
       // Header
@@ -339,22 +339,27 @@ export default function ValeScanApp() {
       // Table data
       const tableData = selectedItems.map(v => [
         v.fecha || '',
-        `${v.origen || ''} -> ${v.destino || ''}`,
-        v.numeroVale || '',
+        `${v.origen || ''} → ${v.destino || ''}`,
+        `#${v.numeroVale || ''}`,
         v.cliente || '',
-        v.horaInicio || ''
+        v.horaInicio || '',
+        v.peajes && v.peajes !== "0" ? `$${v.peajes}` : '-',
+        v.tiempoEspera && v.tiempoEspera !== "0" ? v.tiempoEspera : '-'
       ]);
 
       // Generate table
       autoTable(doc, {
         startY: 45,
-        head: [['Fecha', 'Descripción del servicio', 'N.° Vale', 'Cliente', 'Hora']],
+        head: [['Fecha', 'Descripción del servicio (Ruta)', 'N.° Vale', 'Cliente', 'Hora', 'Peajes', 'T. Espera']],
         body: tableData,
         theme: 'grid',
         headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold' },
         styles: { fontSize: 8, overflow: 'linebreak' },
         columnStyles: {
-          1: { cellWidth: 70 }
+          1: { cellWidth: 100 },
+          2: { cellWidth: 20 },
+          5: { cellWidth: 25 },
+          6: { cellWidth: 25 }
         }
       });
 
@@ -366,14 +371,14 @@ export default function ValeScanApp() {
       // Support photos section
       const photos = selectedItems.filter(v => v.fotoVoucher);
       if (photos.length > 0) {
-        doc.addPage();
+        doc.addPage('p', 'a4');
         doc.setFontSize(16);
         doc.text('Soporte fotográfico de vales', 14, 22);
         
         let yPos = 35;
         for (const v of photos) {
           if (yPos + 80 > 280) {
-            doc.addPage();
+            doc.addPage('p', 'a4');
             yPos = 20;
           }
           

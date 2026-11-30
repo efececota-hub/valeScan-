@@ -20,7 +20,7 @@ const ExtractVoucherOutputSchema = z.object({
   centroCostos: z.string().describe('Centro de costos.'),
   area: z.string().describe('Área/Depto.'),
   origen: z.string().describe('Lugar recogida.'),
-  destino: z.string().describe('Lugar destino.'),
+  destino: z.string().describe('Lugar destino. Si hay múltiples paradas o direcciones de pasajeros, únelas con " / ".'),
   tipoVehiculo: z.string().describe('Tipo de vehículo.'),
   placa: z.string().describe('Placa vehículo.'),
   usuarioNombre: z.string().describe('Nombre pasajero.'),
@@ -28,6 +28,8 @@ const ExtractVoucherOutputSchema = z.object({
   usuarioCargo: z.string().describe('Cargo pasajero.'),
   conductor: z.string().describe('Nombre conductor.'),
   valor: z.string().describe('Valor del servicio.'),
+  peajes: z.string().describe('Monto de peajes si está marcado.'),
+  tiempoEspera: z.string().describe('Tiempo de espera si está marcado.'),
   calificacion: z.string().describe('Calificación si existe.'),
   descripcionServicio: z.string().describe('Ruta o servicio.'),
   observaciones: z.string().describe('Notas.'),
@@ -42,9 +44,12 @@ const voucherPrompt = ai.definePrompt({
   prompt: `Eres un asistente de extracción de datos para vales de transporte de alta precisión.
 Extrae la información de la imagen de forma estructurada. Sé lo más preciso posible con nombres y números.
 
-IMPORTANTE: Si una dirección (origen/destino) o cualquier campo está dividido en dos líneas o renglones en el papel, únelos en un solo texto continuo y coherente. No descartes la información del segundo renglón.
+IMPORTANTE: 
+1. Si una dirección (origen/destino) o cualquier campo está dividido en dos líneas o renglones en el papel, únelos en un solo texto continuo y coherente. No descartes la información del segundo renglón.
+2. En el campo "destino", incluye TODAS las direcciones de destino escritas para los pasajeros (hasta 3), separadas por " / ". No inventes direcciones.
+3. Extrae específicamente "Peajes" y "Tiempo de espera" si aparecen marcados con valores numéricos o marcas de tiempo.
 
-Si un campo no es visible, usa "".
+Si un campo no es visible o está vacío, usa "".
 
 Imagen: {{media url=photoDataUri}}`,
 });

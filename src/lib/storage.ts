@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Firestore, doc, collection, getDoc, setDoc, addDoc, serverTimestamp } from "firebase/firestore";
@@ -5,6 +6,7 @@ import { Firestore, doc, collection, getDoc, setDoc, addDoc, serverTimestamp } f
 export interface SystemConfig {
   costo_por_vale: number;
   url_encuesta: string;
+  form_mapping: Record<string, string>;
 }
 
 export interface MovimientoSaldo {
@@ -23,12 +25,14 @@ export const getGlobalConfig = async (db: Firestore): Promise<SystemConfig> => {
       const data = snap.data();
       return {
         costo_por_vale: data.costo_por_vale || 500,
-        url_encuesta: data.url_encuesta || 'https://forms.gle/zFs9UPsMoMXndHjK7'
+        url_encuesta: data.url_encuesta || 'https://forms.gle/zFs9UPsMoMXndHjK7',
+        form_mapping: data.form_mapping || {}
       };
     }
     const defaultConfig = { 
       costo_por_vale: 500,
-      url_encuesta: 'https://forms.gle/zFs9UPsMoMXndHjK7'
+      url_encuesta: 'https://forms.gle/zFs9UPsMoMXndHjK7',
+      form_mapping: {}
     };
     await setDoc(configRef, defaultConfig);
     return defaultConfig;
@@ -36,7 +40,8 @@ export const getGlobalConfig = async (db: Firestore): Promise<SystemConfig> => {
     console.error("Error fetching config:", err);
     return { 
       costo_por_vale: 500, 
-      url_encuesta: 'https://forms.gle/zFs9UPsMoMXndHjK7' 
+      url_encuesta: 'https://forms.gle/zFs9UPsMoMXndHjK7',
+      form_mapping: {}
     };
   }
 };

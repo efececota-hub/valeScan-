@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -8,7 +9,8 @@ import {
 } from 'firebase/firestore';
 import { 
   ShieldCheck, CheckCircle, Trash2, ArrowLeft, 
-  Loader2, User, Save, PlusCircle, Link as LinkIcon
+  Loader2, User, Save, PlusCircle, Link as LinkIcon,
+  Database
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -20,6 +22,13 @@ import { registrarMovimiento } from '@/lib/storage';
 
 const ADMIN_PIN = "1234";
 
+const VOUCHER_FIELDS = [
+  "numeroVale", "cliente", "fecha", "horaInicio", "horaFinal", 
+  "solicitante", "centroCostos", "area", "origen", "destino", 
+  "placa", "usuarioNombre", "usuarioIdentificacion", "usuarioCargo", 
+  "conductor", "descripcionServicio", "observaciones"
+];
+
 export default function AdminPanel() {
   const { db, isReady } = useFirebase();
   const [mounted, setMounted] = useState(false);
@@ -28,7 +37,8 @@ export default function AdminPanel() {
   const [conductores, setConductores] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [costoVale, setCostoVale] = useState<number>(500);
-  const [urlEncuesta, setUrlEncuesta] = useState<string>('https://forms.gle/zFs9UPsMoMXndHjK7');
+  const [urlEncuesta, setUrlEncuesta] = useState<string>('');
+  const [formMapping, setFormMapping] = useState<Record<string, string>>({});
   const [rechargeAmount, setRechargeAmount] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -47,7 +57,8 @@ export default function AdminPanel() {
         if (snap.exists()) {
           const data = snap.data();
           setCostoVale(data.costo_por_vale || 500);
-          setUrlEncuesta(data.url_encuesta || 'https://forms.gle/zFs9UPsMoMXndHjK7');
+          setUrlEncuesta(data.url_encuesta || '');
+          setFormMapping(data.form_mapping || {});
         }
 
         const q = query(collection(db, "conductores"), orderBy("fechaRegistro", "desc"));
@@ -80,7 +91,8 @@ export default function AdminPanel() {
     try {
       await setDoc(doc(db, "configuracion", "general"), { 
         costo_por_vale: Number(costoVale),
-        url_encuesta: urlEncuesta 
+        url_encuesta: urlEncuesta,
+        form_mapping: formMapping
       });
       alert("Configuración guardada correctamente");
     } catch (err) {
@@ -148,46 +160,70 @@ export default function AdminPanel() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-50 p-4">
-      <header className="max-w-5xl mx-auto flex items-center justify-between mb-8">
+      <header className="max-w-6xl mx-auto flex items-center justify-between mb-8">
         <div className="flex items-center gap-4">
           <Link href="/"><Button variant="ghost" size="icon" className="text-slate-400"><ArrowLeft /></Button></Link>
           <h1 className="text-2xl font-black italic uppercase">Gestión Operativa</h1>
         </div>
       </header>
 
-      <div className="max-w-5xl mx-auto grid gap-6 md:grid-cols-3">
-        <Card className="bg-slate-900 border-slate-800 md:col-span-1">
-          <CardHeader>
-            <CardTitle className="text-sm font-black uppercase italic text-blue-500">Configuración Global</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">Tarifa por Vale (COP)</label>
-              <Input 
-                type="number" 
-                value={costoVale} 
-                onChange={(e) => setCostoVale(Number(e.target.value))}
-                className="bg-slate-950 border-slate-800 font-black text-xl"
-              />
-            </div>
-            
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1">
-                <LinkIcon className="w-2 h-2" /> Enlace de la Encuesta
-              </label>
-              <Input 
-                type="text" 
-                value={urlEncuesta} 
-                onChange={(e) => setUrlEncuesta(e.target.value)}
-                placeholder="https://forms.gle/..."
-                className="bg-slate-950 border-slate-800 text-xs font-mono"
-              />
-              <p className="text-[8px] text-slate-600 mt-1 italic">Este enlace se abrirá al procesar el vale.</p>
-            </div>
+      <div className="max-w-6xl mx-auto grid gap-6 md:grid-cols-3">
+        <div className="space-y-6 md:col-span-1">
+          <Card className="bg-slate-900 border-slate-800">
+            <CardHeader>
+              <CardTitle className="text-sm font-black uppercase italic text-blue-500">Configuración Global</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase">Tarifa por Vale (COP)</label>
+                <Input 
+                  type="number" 
+                  value={costoVale} 
+                  onChange={(e) => setCostoVale(Number(e.target.value))}
+                  className="bg-slate-950 border-slate-800 font-black text-xl"
+                />
+              </div>
+              
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1">
+                  <LinkIcon className="w-2 h-2" /> Enlace Google Forms (viewform)
+                </label>
+                <Input 
+                  type="text" 
+                  value={urlEncuesta} 
+                  onChange={(e) => setUrlEncuesta(e.target.value)}
+                  placeholder="https://docs.google.com/forms/.../viewform"
+                  className="bg-slate-950 border-slate-800 text-xs font-mono"
+                />
+              </div>
 
-            <Button onClick={saveGlobalConfig} className="w-full bg-blue-600 font-bold uppercase"><Save className="w-4 h-4 mr-2" /> Guardar Todo</Button>
-          </CardContent>
-        </Card>
+              <Button onClick={saveGlobalConfig} className="w-full bg-blue-600 font-bold uppercase"><Save className="w-4 h-4 mr-2" /> Guardar Todo</Button>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-slate-900 border-slate-800">
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <Database className="w-4 h-4 text-amber-500" />
+                <CardTitle className="text-sm font-black uppercase italic text-amber-500">Mapeo de Campos (Entry IDs)</CardTitle>
+              </div>
+              <CardDescription className="text-[10px] uppercase font-bold text-slate-500">Vincula la IA con Google Forms</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+              {VOUCHER_FIELDS.map((field) => (
+                <div key={field} className="space-y-1">
+                  <label className="text-[8px] font-black text-slate-400 uppercase">{field}</label>
+                  <Input 
+                    placeholder="entry.123456789"
+                    value={formMapping[field] || ''}
+                    onChange={(e) => setFormMapping({...formMapping, [field]: e.target.value})}
+                    className="h-7 text-[10px] bg-slate-950 border-slate-800 font-mono"
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
 
         <div className="md:col-span-2 space-y-4">
           <h2 className="text-sm font-black uppercase italic text-slate-500 ml-1">Control de Conductores</h2>
@@ -238,6 +274,11 @@ export default function AdminPanel() {
           ))}
         </div>
       </div>
+      <style jsx global>{`
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+      `}</style>
     </div>
   );
 }

@@ -41,70 +41,96 @@ export async function POST(request: Request) {
       str.toLowerCase()
          .normalize("NFD")
          .replace(/[\u0300-\u036f]/g, "")
+         .replace(/[\s-]/g, "") // También quita espacios y guiones para comparaciones técnicas
          .trim();
 
-    // Mapeo de términos para identificar campos
+    const normalizeDisplay = (str: string) => 
+      str.toLowerCase()
+         .normalize("NFD")
+         .replace(/[\u0300-\u036f]/g, "")
+         .trim();
+
+    // Mapeo de términos para identificar campos (Búsqueda por palabras clave en títulos)
     const mappingTable: Record<string, string> = {
-      "número": "numeroVale", "vale": "numeroVale", "nº": "numeroVale",
+      "numero": "numeroVale", "nº": "numeroVale", "vale": "numeroVale",
       "cliente": "cliente", "empresa": "cliente",
       "fecha": "fecha",
-      "hora inicio": "horaInicio", "hora recogida": "horaInicio",
-      "hora fin": "horaFinal", "hora final": "horaFinal", "hora destino": "horaFinal",
-      "solicitante": "solicitante", "quién solicita": "solicitante",
+      "solicitante": "solicitante", "solicita": "solicitante", "encargado": "solicitante",
       "centro de costos": "centroCostos", "centro costos": "centroCostos",
-      "área": "area", "area": "area", "departamento": "area",
+      "area": "area", "departamento": "area",
       "origen": "origen", "recogida": "origen",
       "destino": "destino", "llegada": "destino",
-      "tipo de vehículo": "tipoVehiculo", "tipo vehiculo": "tipoVehiculo",
-      "placa": "placa", "vehículo": "placa",
-      "pasajero": "usuarioNombre", "nombre del pasajero": "usuarioNombre",
-      "identificación": "usuarioIdentificacion", "id de los pasajeros": "usuarioIdentificacion", "documento": "usuarioIdentificacion",
-      "número de pasajeros": "usuarioNombre", "cantidad de pasajeros": "usuarioNombre",
+      "tipo de vehiculo": "tipoVehiculo", "tipo vehiculo": "tipoVehiculo",
+      "placa": "placa", "vehiculo": "placa",
       "cargo": "usuarioCargo",
       "conductor": "conductor",
       "valor": "valor", "tarifa": "valor",
-      "calificación": "calificacion",
-      "descripción": "descripcionServicio", "ruta": "descripcionServicio",
+      "calificacion": "calificacion",
+      "descripcion": "descripcionServicio", "ruta": "descripcionServicio",
       "observaciones": "observaciones"
     };
 
     for (const item of items) {
       const title = (item[1] || "").toLowerCase().trim();
       const entryId = item[4]?.[0]?.[0];
+      const type = item[3]; // Tipo de campo (10 para hora)
       const options = item[4]?.[0]?.[1]; // Lista de opciones si es selección
 
       if (!entryId) continue;
 
       let matchedKey = "";
-      for (const [label, key] of Object.entries(mappingTable)) {
-        if (title.includes(label)) {
-          matchedKey = key;
-          break;
+
+      // REGLA 3: Búsqueda amplia para pasajeros (Número e ID)
+      const isNumPasajeros = (title.includes("numero") || title.includes("cantidad") || title.includes("total")) && (title.includes("pasajero") || title.includes("usuario"));
+      const isIdPasajeros = (title.includes("id") || title.includes("identificacion") || title.includes("cedula") || title.includes("documento")) && (title.includes("pasajero") || title.includes("usuario"));
+      
+      if (isNumPasajeros) {
+        matchedKey = "usuarioNombre"; // Usamos usuarioNombre como base pero solo enviaremos el número
+      } else if (isIdPasajeros) {
+        matchedKey = "usuarioIdentificacion";
+      } else if (title.includes("hora") && (title.includes("inicio") || title.includes("inicial") || title.includes("recogida"))) {
+        matchedKey = "horaInicio";
+      } else if (title.includes("hora") && (title.includes("final") || title.includes("fin") || title.includes("destino") || title.includes("termina"))) {
+        matchedKey = "horaFinal";
+      } else {
+        // Mapeo estándar por palabras clave
+        for (const [label, key] of Object.entries(mappingTable)) {
+          if (normalizeDisplay(title).includes(normalizeDisplay(label))) {
+            matchedKey = key;
+            break;
+          }
         }
       }
 
       if (matchedKey && voucherData[matchedKey]) {
         let val = voucherData[matchedKey].toString().trim();
 
-        // REGLA 3: Pasajeros (Sin nombres)
-        if (title.includes("número") && title.includes("pasajero")) {
+        // REGLA 3: Número de pasajeros (solo entero)
+        if (isNumPasajeros) {
           const numbers = val.match(/\d+/g);
           val = numbers ? numbers[0] : "1";
-        } else if (title.includes("identificación") || title.includes("id")) {
-          const ids = val.match(/\d{5,}/g); // Busca secuencias de números de identificación
+        } 
+        // REGLA 3: ID de pasajeros (solo números separados por coma)
+        else if (isIdPasajeros) {
+          const ids = val.match(/\d{5,}/g);
           val = ids ? ids.join(", ") : val;
         }
 
-        // REGLA 2: Fecha y Hora nativos
+        // REGLA 1: Placas (Normalización técnica)
+        if (matchedKey === "placa") {
+          val = val.replace(/[\s-]/g, "").toUpperCase();
+        }
+
+        // REGLA 2: Fecha nativa
         if (title.includes("fecha")) {
-          // Intenta convertir DD/MM/AAAA a AAAA-MM-DD
           const dateMatch = val.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
           if (dateMatch) {
             const [_, d, m, y] = dateMatch;
             val = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
           }
-        } else if (title.includes("hora")) {
-          // Convierte a HH:MM 24h
+        } 
+        // REGLA 2: Hora nativa y texto
+        else if (matchedKey === "horaInicio" || matchedKey === "horaFinal") {
           const timeMatch = val.match(/(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?/);
           if (timeMatch) {
             let [_, h, min, meridiem] = timeMatch;
@@ -113,22 +139,44 @@ export async function POST(request: Request) {
               if (meridiem.toLowerCase() === 'pm' && hour < 12) hour += 12;
               if (meridiem.toLowerCase() === 'am' && hour === 12) hour = 0;
             }
-            val = `${hour.toString().padStart(2, '0')}:${min}`;
+            const hStr = hour.toString().padStart(2, '0');
+            const mStr = min.padStart(2, '0');
+            val = `${hStr}:${mStr}`;
+            
+            // Si es tipo 10 (Hora nativa), enviamos componentes individuales
+            if (type === 10) {
+              params.set(`entry.${entryId}_hour`, hStr);
+              params.set(`entry.${entryId}_minute`, mStr);
+            }
           }
         }
 
-        // REGLA 1: Opciones de Selección
+        // REGLA 1: Opciones de Selección con sinónimos (Marcopolo/Superpolo) y normalización
         if (options && options.length > 0) {
           const normalizedVal = normalize(val);
-          const exactOption = options.find((opt: any) => normalize(opt[0]) === normalizedVal);
+          
+          // Caso especial Marcopolo / Superpolo
+          const isMarcopolo = normalizedVal.includes("marcopolo") || normalizedVal.includes("superpolo");
+
+          const exactOption = options.find((opt: any) => {
+            const optNorm = normalize(opt[0]);
+            if (isMarcopolo && (optNorm.includes("marcopolo") || optNorm.includes("superpolo"))) return true;
+            if (matchedKey === "placa" && normalize(opt[0]) === normalizedVal) return true;
+            return optNorm === normalizedVal;
+          });
           
           if (exactOption) {
             params.set(`entry.${entryId}`, exactOption[0]);
           } else {
-            // Si es un checkbox, podríamos buscar múltiples, pero aquí buscamos al menos la mejor coincidencia
-            const partialMatch = options.find((opt: any) => normalizedVal.includes(normalize(opt[0])) || normalize(opt[0]).includes(normalizedVal));
+            // Coincidencia parcial para solicitantes o nombres
+            const partialMatch = options.find((opt: any) => 
+              normalizeDisplay(val).includes(normalizeDisplay(opt[0])) || 
+              normalizeDisplay(opt[0]).includes(normalizeDisplay(val))
+            );
             if (partialMatch) {
               params.set(`entry.${entryId}`, partialMatch[0]);
+            } else {
+              params.set(`entry.${entryId}`, val); // Fallback a texto si no hay coincidencia
             }
           }
         } else {

@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { extractVoucher, ExtractVoucherOutput } from '@/ai/flows/extract-voucher-flow';
@@ -228,7 +229,6 @@ export default function ValeScanApp() {
     });
 
     try {
-      // Usamos no-cors para evitar errores de CORS, Google procesará el POST igual
       await fetch(formUrl, {
         method: 'POST',
         mode: 'no-cors',
@@ -244,7 +244,6 @@ export default function ValeScanApp() {
     if (!db || !currentDriver) return;
     setLoading(true);
     try {
-      // 1. Guardar en Firestore
       await addDoc(collection(db, "vales"), {
         ...voucherData,
         conductorNombre: currentDriver.nombre,
@@ -252,13 +251,11 @@ export default function ValeScanApp() {
         fechaRegistro: serverTimestamp()
       });
 
-      // 2. Descontar Saldo
       const driverRef = doc(db, "conductores", currentDriver.id);
       await updateDoc(driverRef, {
         saldo: increment(-config.costo_por_vale)
       });
 
-      // 3. Registrar Movimiento
       await registrarMovimiento(db, {
         conductorDoc: currentDriver.documento,
         tipo: "descuento",
@@ -266,7 +263,6 @@ export default function ValeScanApp() {
         detalle: `Vale #${voucherData.numeroVale}`
       });
 
-      // 4. Enviar a Google Forms
       await submitToGoogleForms(voucherData);
 
       await loadHistory(currentDriver.documento);

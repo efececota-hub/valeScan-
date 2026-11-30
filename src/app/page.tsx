@@ -323,7 +323,7 @@ export default function ValeScanApp() {
       const { default: jsPDF } = await import('jspdf');
       const { default: autoTable } = await import('jspdf-autotable');
 
-      const doc = new jsPDF('l', 'mm', 'a4'); // Paisaje para mayor espacio
+      const doc = new jsPDF('l', 'mm', 'a4'); // Paisaje (Landscape)
       const generationDate = new Date().toLocaleString();
       
       // Header
@@ -334,12 +334,13 @@ export default function ValeScanApp() {
       doc.setFontSize(10);
       doc.setFont("helvetica", "normal");
       doc.text(`Conductor: ${currentDriver?.nombre || 'N/A'}`, 14, 32);
-      doc.text(`Fecha de generación: ${generationDate}`, 14, 38);
+      doc.text(`Fecha de generacion: ${generationDate}`, 14, 38);
 
       // Table data
       const tableData = selectedItems.map(v => [
         v.fecha || '',
-        `${v.origen || ''} → ${v.destino || ''}`,
+        v.origen || '',
+        v.destino || '',
         `#${v.numeroVale || ''}`,
         v.cliente || '',
         v.horaInicio || '',
@@ -350,16 +351,19 @@ export default function ValeScanApp() {
       // Generate table
       autoTable(doc, {
         startY: 45,
-        head: [['Fecha', 'Descripción del servicio (Ruta)', 'N.° Vale', 'Cliente', 'Hora', 'Peajes', 'T. Espera']],
+        head: [['Fecha', 'Origen', 'Destino', 'N. Vale', 'Cliente', 'Hora', 'Peajes', 'T. Espera']],
         body: tableData,
         theme: 'grid',
         headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold' },
-        styles: { fontSize: 8, overflow: 'linebreak' },
+        styles: { fontSize: 8, overflow: 'linebreak', font: 'helvetica' },
         columnStyles: {
-          1: { cellWidth: 100 },
-          2: { cellWidth: 20 },
-          5: { cellWidth: 25 },
-          6: { cellWidth: 25 }
+          1: { cellWidth: 40 }, // Origen
+          2: { cellWidth: 60 }, // Destino
+          3: { cellWidth: 20 }, // N. Vale
+          4: { cellWidth: 30 }, // Cliente
+          5: { cellWidth: 15 }, // Hora
+          6: { cellWidth: 20 }, // Peajes
+          7: { cellWidth: 20 }  // T. Espera
         }
       });
 
@@ -373,7 +377,7 @@ export default function ValeScanApp() {
       if (photos.length > 0) {
         doc.addPage('p', 'a4');
         doc.setFontSize(16);
-        doc.text('Soporte fotográfico de vales', 14, 22);
+        doc.text('Soporte fotografico de vales', 14, 22);
         
         let yPos = 35;
         for (const v of photos) {

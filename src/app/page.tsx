@@ -5,7 +5,7 @@ import {
   Camera, Smartphone, Loader2, CheckCircle2, 
   AlertCircle, History, Clock, 
   MapPin, User as UserIcon, Wallet,
-  Image as ImageIcon, Share2, 
+  ImageIcon, Share2, 
   CheckSquare, Square, FileCheck, Eye,
   X
 } from 'lucide-react';
@@ -323,10 +323,10 @@ export default function ValeScanApp() {
       const { default: jsPDF } = await import('jspdf');
       const { default: autoTable } = await import('jspdf-autotable');
 
-      const doc = new jsPDF('l', 'mm', 'a4'); // Paisaje (Landscape)
+      const doc = new jsPDF('l', 'mm', 'a4'); // Landscape (Apaisado)
       const generationDate = new Date().toLocaleString();
       
-      // Header
+      // Encabezado
       doc.setFont("helvetica", "bold");
       doc.setFontSize(20);
       doc.text('PLANILLA DE SERVICIOS', 14, 22);
@@ -336,11 +336,11 @@ export default function ValeScanApp() {
       doc.text(`Conductor: ${currentDriver?.nombre || 'N/A'}`, 14, 32);
       doc.text(`Fecha de generacion: ${generationDate}`, 14, 38);
 
-      // Table data
+      // Mapeo de datos evitando caracteres especiales y usando saltos de línea para direcciones
       const tableData = selectedItems.map(v => [
         v.fecha || '',
         v.origen || '',
-        v.destino || '',
+        (v.destino || '').replace(/\s*\/\s*/g, '\n'), // Salto de línea por cada destino
         `#${v.numeroVale || ''}`,
         v.cliente || '',
         v.horaInicio || '',
@@ -348,31 +348,38 @@ export default function ValeScanApp() {
         v.tiempoEspera && v.tiempoEspera !== "0" ? v.tiempoEspera : '-'
       ]);
 
-      // Generate table
+      // Generar tabla con anchos optimizados
       autoTable(doc, {
         startY: 45,
         head: [['Fecha', 'Origen', 'Destino', 'N. Vale', 'Cliente', 'Hora', 'Peajes', 'T. Espera']],
         body: tableData,
         theme: 'grid',
         headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold' },
-        styles: { fontSize: 8, overflow: 'linebreak', font: 'helvetica' },
+        styles: { 
+          fontSize: 8, 
+          overflow: 'linebreak', 
+          font: 'helvetica',
+          cellPadding: 2,
+          valign: 'middle' 
+        },
         columnStyles: {
-          1: { cellWidth: 40 }, // Origen
-          2: { cellWidth: 60 }, // Destino
-          3: { cellWidth: 20 }, // N. Vale
+          0: { cellWidth: 22 }, // Fecha
+          1: { cellWidth: 45 }, // Origen
+          2: { cellWidth: 80 }, // Destino (máximo espacio)
+          3: { cellWidth: 18 }, // N. Vale
           4: { cellWidth: 30 }, // Cliente
-          5: { cellWidth: 15 }, // Hora
+          5: { cellWidth: 22 }, // Hora
           6: { cellWidth: 20 }, // Peajes
-          7: { cellWidth: 20 }  // T. Espera
+          7: { cellWidth: 22 }  // T. Espera
         }
       });
 
-      // Total info
+      // Información final
       const finalY = (doc as any).lastAutoTable.finalY + 10;
       doc.setFont("helvetica", "bold");
       doc.text(`Total de servicios: ${selectedItems.length}`, 14, finalY);
 
-      // Support photos section
+      // Sección de soportes fotográficos
       const photos = selectedItems.filter(v => v.fotoVoucher);
       if (photos.length > 0) {
         doc.addPage('p', 'a4');
@@ -401,12 +408,12 @@ export default function ValeScanApp() {
       const pdfBlob = doc.output('blob');
       const pdfFile = new File([pdfBlob], 'planilla-servicios.pdf', { type: 'application/pdf' });
 
-      // Sharing
+      // Compartir o descargar
       if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
         await navigator.share({
           files: [pdfFile],
           title: 'Planilla de Servicios',
-          text: `Se adjunta planilla de servicios de ${currentDriver?.nombre}`
+          text: `Planilla de servicios de ${currentDriver?.nombre}`
         });
       } else {
         const url = URL.createObjectURL(pdfBlob);

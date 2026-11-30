@@ -239,30 +239,40 @@ export default function ValeScanApp() {
     if (!config.url_encuesta) return '#';
     let baseUrl = config.url_encuesta.trim();
     
-    const params = new URLSearchParams();
+    // Google Forms requiere la URL de /viewform para el pre-llenado.
+    // Los enlaces cortos (forms.gle) no siempre procesan parámetros correctamente.
+    // Si la URL termina en /edit, la cambiamos a /viewform.
+    if (baseUrl.includes('docs.google.com/forms') && baseUrl.endsWith('/edit')) {
+      baseUrl = baseUrl.replace(/\/edit$/, '/viewform');
+    }
+
+    const queryParts: string[] = [];
+    queryParts.push('usp=pp_url'); // Parámetro estándar de pre-llenado
+
     const mapping = config.form_mapping || {};
 
     VOUCHER_FIELDS.forEach(field => {
       let entryId = mapping[field.id];
       if (entryId) {
         entryId = entryId.trim();
-        // Asegurar que tenga el prefijo entry. para que Google Forms lo reconozca
+        // Asegurar prefijo entry.
         const finalEntryId = entryId.startsWith('entry.') ? entryId : `entry.${entryId}`;
         const val = (voucherData as any)[field.id];
         
         if (val !== undefined && val !== null && val.toString().trim() !== '') {
-          params.append(finalEntryId, val.toString().trim());
+          // Codificamos el valor para evitar que caracteres especiales rompan la URL
+          queryParts.push(`${finalEntryId}=${encodeURIComponent(val.toString().trim())}`);
         }
       }
     });
 
-    const queryString = params.toString();
-    if (!queryString) return baseUrl;
+    const queryString = queryParts.join('&');
+    if (queryParts.length <= 1) return baseUrl;
 
-    // Limpiar posibles fragmentos (#) de la URL base que impiden cargar parámetros
-    const [urlWithoutFragment, fragment] = baseUrl.split('#');
-    const connector = urlWithoutFragment.includes('?') ? '&' : '?';
-    let finalUrl = `${urlWithoutFragment}${connector}${queryString}`;
+    // Manejo de URL base para añadir los parámetros correctamente
+    const [urlMain, fragment] = baseUrl.split('#');
+    const connector = urlMain.includes('?') ? '&' : '?';
+    let finalUrl = `${urlMain}${connector}${queryString}`;
     
     if (fragment) {
       finalUrl += `#${fragment}`;

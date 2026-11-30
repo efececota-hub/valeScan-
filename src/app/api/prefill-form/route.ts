@@ -78,11 +78,16 @@ export async function POST(request: Request) {
       let matchedKey = "";
       let customValue = null;
 
-      // REGLA: Búsqueda de Número de Pasajeros (Cálculo por nombres)
-      const isNumPasajeros = (title.includes("numero") || title.includes("cantidad") || title.includes("total")) && (title.includes("pasajero") || title.includes("usuario"));
+      // REGLA: Búsqueda de Número/Cantidad de Pasajeros (Cálculo por conteo de nombres)
+      const isNumPasajeros = (
+        (title.includes("numero") || title.includes("número") || title.includes("cantidad") || title.includes("total")) && 
+        (title.includes("pasajero") || title.includes("usuario"))
+      ) && !title.includes("nombre") && !title.includes("id") && !title.includes("identificacion") && !title.includes("identificación");
       
       // REGLA: Búsqueda de ID de Pasajeros (Solo números)
-      const isIdPasajeros = (title.includes("id") || title.includes("identificacion") || title.includes("cedula") || title.includes("documento")) && (title.includes("pasajero") || title.includes("usuario"));
+      const isIdPasajeros = (title.includes("id") || title.includes("identificacion") || title.includes("identificación") || title.includes("cedula") || title.includes("cédula") || title.includes("documento")) && 
+                            (title.includes("pasajero") || title.includes("usuario")) && 
+                            !title.includes("nombre") && !title.includes("cantidad") && !title.includes("numero");
       
       // REGLA: Búsqueda de Nombres de Pasajeros (Solo texto de nombres)
       const isNombrePasajeros = (title.includes("nombre") || title.includes("usuario") || title.includes("pasajero")) && 
@@ -100,7 +105,6 @@ export async function POST(request: Request) {
         const ids = (voucherData.usuarioIdentificacion || "").match(/\d{5,}/g);
         customValue = ids ? ids.join(", ") : "";
       } else if (isNombrePasajeros) {
-        // Enviar solo los nombres de los pasajeros leídos del vale
         const namesOnly = (voucherData.usuarioNombre || "").replace(/\d{6,}/g, "").replace(/[,]\s*$/, "").trim();
         customValue = namesOnly;
       } else if (isHoraSalida) {
@@ -119,12 +123,10 @@ export async function POST(request: Request) {
       if (rawVal !== null && rawVal !== undefined) {
         let val = rawVal.toString().trim();
 
-        // Normalización de Placa
         if (matchedKey === "placa") {
           val = val.replace(/[\s-]/g, "").toUpperCase();
         }
 
-        // Formateo de Fecha (AAAA-MM-DD)
         if (title.includes("fecha")) {
           const dateMatch = val.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
           if (dateMatch) {
@@ -132,7 +134,6 @@ export async function POST(request: Request) {
             val = `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
           }
         } 
-        // Formateo de Hora (24h)
         else if (isHoraSalida) {
           const timeMatch = val.match(/(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?/);
           if (timeMatch) {
@@ -146,7 +147,6 @@ export async function POST(request: Request) {
             const mStr = min.padStart(2, '0');
             val = `${hStr}:${mStr}`;
             
-            // Si es campo nativo de hora (tipo 10) en Google Forms
             if (type === 10) {
               params.set(`entry.${entryId}_hour`, hStr);
               params.set(`entry.${entryId}_minute`, mStr);
@@ -154,16 +154,13 @@ export async function POST(request: Request) {
           }
         }
 
-        // Manejo de Opciones de Selección (Radios, Desplegables, Casillas)
         if (optionsData && optionsData.length > 0) {
           const normalizedVal = normalize(val);
           const isMarcopoloInput = normalizedVal.includes("marcopolo") || normalizedVal.includes("superpolo");
 
-          // Buscamos la opción exacta en el formulario
           const exactOption = optionsData.find((opt: any) => {
             const optText = opt[0];
             const optNorm = normalize(optText);
-            // Regla especial para Marcopolo/Superpolo
             if (isMarcopoloInput && (optNorm.includes("marcopolo") || optNorm.includes("superpolo"))) {
               return true;
             }
@@ -173,7 +170,6 @@ export async function POST(request: Request) {
           if (exactOption) {
             params.set(`entry.${entryId}`, exactOption[0]);
           } else {
-            // Coincidencia flexible si no hay exacta
             const partialMatch = optionsData.find((opt: any) => 
               normalizeDisplay(val).includes(normalizeDisplay(opt[0])) || 
               normalizeDisplay(opt[0]).includes(normalizeDisplay(val))
@@ -181,7 +177,6 @@ export async function POST(request: Request) {
             params.set(`entry.${entryId}`, partialMatch ? partialMatch[0] : val);
           }
         } else {
-          // Campo de texto normal
           params.set(`entry.${entryId}`, val);
         }
       }

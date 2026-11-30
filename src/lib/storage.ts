@@ -4,6 +4,7 @@ import { Firestore, doc, collection, getDoc, setDoc, addDoc, serverTimestamp } f
 
 export interface SystemConfig {
   costo_por_vale: number;
+  url_encuesta: string;
 }
 
 export interface MovimientoSaldo {
@@ -19,14 +20,24 @@ export const getGlobalConfig = async (db: Firestore): Promise<SystemConfig> => {
     const configRef = doc(db, "configuracion", "general");
     const snap = await getDoc(configRef);
     if (snap.exists()) {
-      return snap.data() as SystemConfig;
+      const data = snap.data();
+      return {
+        costo_por_vale: data.costo_por_vale || 500,
+        url_encuesta: data.url_encuesta || 'https://forms.gle/zFs9UPsMoMXndHjK7'
+      };
     }
-    const defaultConfig = { costo_por_vale: 500 };
+    const defaultConfig = { 
+      costo_por_vale: 500,
+      url_encuesta: 'https://forms.gle/zFs9UPsMoMXndHjK7'
+    };
     await setDoc(configRef, defaultConfig);
     return defaultConfig;
   } catch (err) {
     console.error("Error fetching config:", err);
-    return { costo_por_vale: 500 };
+    return { 
+      costo_por_vale: 500, 
+      url_encuesta: 'https://forms.gle/zFs9UPsMoMXndHjK7' 
+    };
   }
 };
 

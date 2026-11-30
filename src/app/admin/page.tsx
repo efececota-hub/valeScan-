@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import { 
   ShieldCheck, CheckCircle, Trash2, ArrowLeft, 
-  Loader2, User, Save, PlusCircle
+  Loader2, User, Save, PlusCircle, Link as LinkIcon
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -28,6 +28,7 @@ export default function AdminPanel() {
   const [conductores, setConductores] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [costoVale, setCostoVale] = useState<number>(500);
+  const [urlEncuesta, setUrlEncuesta] = useState<string>('https://forms.gle/zFs9UPsMoMXndHjK7');
   const [rechargeAmount, setRechargeAmount] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -43,7 +44,11 @@ export default function AdminPanel() {
       try {
         const configRef = doc(db, "configuracion", "general");
         const snap = await getDoc(configRef);
-        if (snap.exists()) setCostoVale(snap.data().costo_por_vale);
+        if (snap.exists()) {
+          const data = snap.data();
+          setCostoVale(data.costo_por_vale || 500);
+          setUrlEncuesta(data.url_encuesta || 'https://forms.gle/zFs9UPsMoMXndHjK7');
+        }
 
         const q = query(collection(db, "conductores"), orderBy("fechaRegistro", "desc"));
         unsubConductores = onSnapshot(q, (snapshot) => {
@@ -73,10 +78,13 @@ export default function AdminPanel() {
   const saveGlobalConfig = async () => {
     if (!db) return;
     try {
-      await setDoc(doc(db, "configuracion", "general"), { costo_por_vale: Number(costoVale) });
-      alert("Configuración guardada");
+      await setDoc(doc(db, "configuracion", "general"), { 
+        costo_por_vale: Number(costoVale),
+        url_encuesta: urlEncuesta 
+      });
+      alert("Configuración guardada correctamente");
     } catch (err) {
-      alert("Error al guardar: Verifica reglas de Firestore.");
+      alert("Error al guardar: Verifica las reglas de Firestore.");
     }
   };
 
@@ -152,7 +160,7 @@ export default function AdminPanel() {
           <CardHeader>
             <CardTitle className="text-sm font-black uppercase italic text-blue-500">Configuración Global</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-6">
             <div className="space-y-1">
               <label className="text-[10px] font-bold text-slate-500 uppercase">Tarifa por Vale (COP)</label>
               <Input 
@@ -162,7 +170,22 @@ export default function AdminPanel() {
                 className="bg-slate-950 border-slate-800 font-black text-xl"
               />
             </div>
-            <Button onClick={saveGlobalConfig} className="w-full bg-blue-600 font-bold uppercase"><Save className="w-4 h-4 mr-2" /> Guardar Cambios</Button>
+            
+            <div className="space-y-1">
+              <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1">
+                <LinkIcon className="w-2 h-2" /> Enlace de la Encuesta
+              </label>
+              <Input 
+                type="text" 
+                value={urlEncuesta} 
+                onChange={(e) => setUrlEncuesta(e.target.value)}
+                placeholder="https://forms.gle/..."
+                className="bg-slate-950 border-slate-800 text-xs font-mono"
+              />
+              <p className="text-[8px] text-slate-600 mt-1 italic">Este enlace se abrirá al procesar el vale.</p>
+            </div>
+
+            <Button onClick={saveGlobalConfig} className="w-full bg-blue-600 font-bold uppercase"><Save className="w-4 h-4 mr-2" /> Guardar Todo</Button>
           </CardContent>
         </Card>
 

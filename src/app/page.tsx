@@ -22,8 +22,6 @@ import {
 import { useRouter } from 'next/navigation';
 import { registrarMovimiento, getGlobalConfig } from '@/lib/storage';
 
-const GOOGLE_FORM_URL = 'https://forms.gle/zFs9UPsMoMXndHjK7';
-
 type AppStep = 'auth' | 'scan' | 'review' | 'awaiting_form' | 'success';
 type AuthMode = 'login' | 'register' | 'pending';
 
@@ -41,6 +39,7 @@ export default function ValeScanApp() {
   const [driverName, setDriverName] = useState('');
   const [currentDriver, setCurrentDriver] = useState<any>(null);
   const [costoPorVale, setCostoPorVale] = useState(500);
+  const [urlEncuesta, setUrlEncuesta] = useState('https://forms.gle/zFs9UPsMoMXndHjK7');
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [duplicateAlert, setDuplicateAlert] = useState<{ nombre: string; fecha: string } | null>(null);
@@ -72,6 +71,7 @@ export default function ValeScanApp() {
       try {
         const cfg = await getGlobalConfig(db);
         setCostoPorVale(cfg.costo_por_vale);
+        setUrlEncuesta(cfg.url_encuesta);
 
         const savedDriverStr = localStorage.getItem('valescan_current_driver');
         if (savedDriverStr) {
@@ -176,7 +176,14 @@ export default function ValeScanApp() {
     setError(null);
     const reader = new FileReader();
     reader.onload = async (e) => {
-      const base64 = e.target?.result as string;
+      let base64 = e.target?.result as string;
+      
+      // Aseguramos que el base64 tenga el prefijo correcto
+      if (!base64.startsWith('data:image/')) {
+        const type = file.type || 'image/jpeg';
+        base64 = `data:${type};base64,${base64.split(',')[1] || base64}`;
+      }
+
       setPreviewUrl(base64);
       try {
         const result = await extractVoucher(base64);
@@ -198,11 +205,15 @@ export default function ValeScanApp() {
         setStep('review');
       } catch (err: any) { 
         console.error("AI Error:", err);
-        setError("Error en IA. Puedes completar los campos manualmente.");
+        setError("Error al procesar la imagen. Verifica que sea una foto clara del vale.");
         setStep('review'); 
       } finally { 
         setLoading(false); 
       }
+    };
+    reader.onerror = () => {
+      setError("Error al leer el archivo del dispositivo.");
+      setLoading(false);
     };
     reader.readAsDataURL(file);
   };
@@ -468,7 +479,7 @@ export default function ValeScanApp() {
               <Button 
                 disabled={!!duplicateAlert} 
                 onClick={() => {
-                  window.open(GOOGLE_FORM_URL, '_blank');
+                  window.open(urlEncuesta, '_blank');
                   setStep('awaiting_form');
                 }} 
                 className="flex-[2] h-14 bg-blue-600 font-black text-lg italic uppercase"

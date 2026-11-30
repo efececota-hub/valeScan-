@@ -45,7 +45,9 @@
     "date-fns": "latest",
     "genkit": "1.x",
     "@genkit-ai/google-genai": "latest",
-    "zod": "latest"
+    "zod": "latest",
+    "jspdf": "^2.5.1",
+    "jspdf-autotable": "^3.8.2"
   },
   "devDependencies": {
     "typescript": "^5.0.0",

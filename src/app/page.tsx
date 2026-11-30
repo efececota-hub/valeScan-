@@ -30,11 +30,6 @@ import { useRouter } from 'next/navigation';
 import { registrarMovimiento, getGlobalConfig } from '@/lib/storage';
 import { VOUCHER_FIELDS, DEFAULT_SURVEY_URL } from '@/lib/constants';
 
-type AppStep = 'auth' | 'scan' | 'review' | 'awaiting_form' | 'success';
-type AuthMode = 'login' | 'register' | 'pending';
-
-const TARGET_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSc4ag0R1orEVM7e0l-bP_pjQteL6X0jN7ORafj0sH1p9cW8rA/viewform";
-
 export default function ValeScanApp() {
   const router = useRouter();
   const { db, isReady } = useFirebase();
@@ -50,7 +45,7 @@ export default function ValeScanApp() {
   const [currentDriver, setCurrentDriver] = useState<any>(null);
   const [config, setConfig] = useState<any>({
     costo_por_vale: 500,
-    url_encuesta: TARGET_FORM_URL,
+    url_encuesta: "https://docs.google.com/forms/d/e/1FAIpQLSc4ag0R1orEVM7e0l-bP_pjQteL6X0jN7ORafj0sH1p9cW8rA/viewform",
     form_mapping: {}
   });
 
@@ -85,9 +80,6 @@ export default function ValeScanApp() {
     const init = async () => {
       try {
         const cfg = await getGlobalConfig(db);
-        if (!cfg.url_encuesta || cfg.url_encuesta === DEFAULT_SURVEY_URL) {
-          cfg.url_encuesta = TARGET_FORM_URL;
-        }
         setConfig(cfg);
 
         const savedDriverStr = localStorage.getItem('valescan_current_driver');
@@ -247,40 +239,21 @@ export default function ValeScanApp() {
   };
 
   const getPreFilledUrl = () => {
-    let baseUrl = config.url_encuesta?.trim() || TARGET_FORM_URL;
-    
-    if (baseUrl.includes('docs.google.com/forms') && (baseUrl.endsWith('/edit') || baseUrl.endsWith('/viewform'))) {
-      baseUrl = baseUrl.replace(/\/(edit|viewform)$/, '/viewform');
-    } else if (baseUrl.includes('docs.google.com/forms') && !baseUrl.includes('/viewform')) {
-      baseUrl = baseUrl.replace(/\/$/, '') + '/viewform';
-    }
-
+    let baseUrl = config.url_encuesta?.trim() || "https://docs.google.com/forms/d/e/1FAIpQLSc4ag0R1orEVM7e0l-bP_pjQteL6X0jN7ORafj0sH1p9cW8rA/viewform";
     const queryParts: string[] = ['usp=pp_url'];
     const mapping = config.form_mapping || {};
 
     VOUCHER_FIELDS.forEach(field => {
       let entryId = mapping[field.id];
       if (entryId) {
-        entryId = entryId.trim();
-        const finalEntryId = entryId.startsWith('entry.') ? entryId : `entry.${entryId}`;
         const val = (voucherData as any)[field.id];
-        
-        if (val !== undefined && val !== null && val.toString().trim() !== '') {
-          queryParts.push(`${finalEntryId}=${encodeURIComponent(val.toString().trim())}`);
+        if (val) {
+          queryParts.push(`${entryId.startsWith('entry.') ? entryId : 'entry.' + entryId}=${encodeURIComponent(val.toString())}`);
         }
       }
     });
 
-    const queryString = queryParts.join('&');
-    const [urlMain, fragment] = baseUrl.split('#');
-    const connector = urlMain.includes('?') ? '&' : '?';
-    let finalUrl = `${urlMain}${connector}${queryString}`;
-    
-    if (fragment) {
-      finalUrl += `#${fragment}`;
-    }
-
-    return finalUrl;
+    return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}${queryParts.join('&')}`;
   };
 
   const handleOpenForm = async () => {
@@ -291,20 +264,14 @@ export default function ValeScanApp() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           voucherData,
-          formUrl: config.url_encuesta || TARGET_FORM_URL
+          formUrl: config.url_encuesta || "https://docs.google.com/forms/d/e/1FAIpQLSc4ag0R1orEVM7e0l-bP_pjQteL6X0jN7ORafj0sH1p9cW8rA/viewform"
         })
       });
 
       const data = await response.json();
-      
-      if (data.url) {
-        window.open(data.url, '_blank');
-      } else {
-        window.open(getPreFilledUrl(), '_blank');
-      }
+      window.open(data.url || getPreFilledUrl(), '_blank');
       setStep('awaiting_form');
     } catch (err) {
-      console.error("Prefill API failed, using fallback:", err);
       window.open(getPreFilledUrl(), '_blank');
       setStep('awaiting_form');
     } finally {
@@ -341,68 +308,113 @@ export default function ValeScanApp() {
       await loadHistory(currentDriver.documento);
       setStep('success');
     } catch (err) {
-      setError("Error al registrar el vale. Intenta de nuevo.");
+      setError("Error al registrar el vale.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleShareWhatsApp = async () => {
+  const handleSharePlanilla = async () => {
     const selectedItems = history.filter(v => selectedVales.includes(v.id));
     if (selectedItems.length === 0) return;
 
-    // 1. Encabezado fuera de la lista
-    let text = `Conductor: ${currentDriver?.nombre}\n\n`;
+    setLoading(true);
+    try {
+      const { default: jsPDF } = await import('jspdf');
+      const { default: autoTable } = await import('jspdf-autotable');
 
-    // 2. Filas de vales seleccionados
-    selectedItems.forEach((v, idx) => {
-      text += `* Vale #${v.numeroVale} *\n`;
-      text += `📅 Fecha: ${v.fecha}\n`;
-      text += `📍 Descripción del servicio: ${v.origen} → ${v.destino}\n`;
-      text += `🏢 Cliente: ${v.cliente}\n`;
-      text += `⏰ Hora: ${v.horaInicio}\n`;
-      text += `--------------------------\n`;
-    });
-    text += `\nGenerado por ValeScan App.`;
+      const doc = new jsPDF();
+      const generationDate = new Date().toLocaleString();
+      
+      // Header
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(20);
+      doc.text('PLANILLA DE SERVICIOS', 14, 22);
+      
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Conductor: ${currentDriver?.nombre || 'N/A'}`, 14, 32);
+      doc.text(`Fecha de generación: ${generationDate}`, 14, 38);
 
-    // 3. Manejo de fotos mediante navigator.share si es compatible
-    const files: File[] = [];
-    
-    // Verificamos si navigator.share soporta archivos
-    const canShareFiles = typeof navigator !== 'undefined' && 
-                        navigator.canShare && 
-                        navigator.canShare({ files: [new File([], 'test.jpg', { type: 'image/jpeg' })] });
+      // Table data
+      const tableData = selectedItems.map(v => [
+        v.fecha || '',
+        `${v.origen || ''} -> ${v.destino || ''}`,
+        v.numeroVale || '',
+        v.cliente || '',
+        v.horaInicio || ''
+      ]);
 
-    if (canShareFiles) {
-      setLoading(true);
-      try {
-        for (const v of selectedItems) {
-          if (v.fotoVoucher) {
-            const res = await fetch(v.fotoVoucher);
-            const blob = await res.blob();
-            files.push(new File([blob], `vale-${v.numeroVale}.jpg`, { type: 'image/jpeg' }));
+      // Generate table
+      autoTable(doc, {
+        startY: 45,
+        head: [['Fecha', 'Descripción del servicio', 'N.° Vale', 'Cliente', 'Hora']],
+        body: tableData,
+        theme: 'grid',
+        headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontStyle: 'bold' },
+        styles: { fontSize: 8, overflow: 'linebreak' },
+        columnStyles: {
+          1: { cellWidth: 70 }
+        }
+      });
+
+      // Total info
+      const finalY = (doc as any).lastAutoTable.finalY + 10;
+      doc.setFont("helvetica", "bold");
+      doc.text(`Total de servicios: ${selectedItems.length}`, 14, finalY);
+
+      // Support photos section
+      const photos = selectedItems.filter(v => v.fotoVoucher);
+      if (photos.length > 0) {
+        doc.addPage();
+        doc.setFontSize(16);
+        doc.text('Soporte fotográfico de vales', 14, 22);
+        
+        let yPos = 35;
+        for (const v of photos) {
+          if (yPos + 80 > 280) {
+            doc.addPage();
+            yPos = 20;
+          }
+          
+          doc.setFontSize(10);
+          doc.text(`Vale #${v.numeroVale}`, 14, yPos);
+          try {
+            doc.addImage(v.fotoVoucher, 'JPEG', 14, yPos + 5, 80, 60);
+            yPos += 75;
+          } catch (e) {
+            console.error("Error adding image to PDF:", e);
+            yPos += 15;
           }
         }
-        
-        if (files.length > 0) {
-          await navigator.share({
-            title: 'Resumen de Servicios ValeScan',
-            text: text,
-            files: files
-          });
-          setLoading(false);
-          return; // Salimos si logramos compartir con archivos
-        }
-      } catch (err) {
-        console.error("Error al procesar archivos para compartir:", err);
-      } finally {
-        setLoading(false);
       }
-    }
 
-    // Fallback: Abrir WhatsApp solo con texto
-    const encodedText = encodeURIComponent(text);
-    window.open(`https://wa.me/?text=${encodedText}`, '_blank');
+      const pdfBlob = doc.output('blob');
+      const pdfFile = new File([pdfBlob], 'planilla-servicios.pdf', { type: 'application/pdf' });
+
+      // Sharing
+      if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+        await navigator.share({
+          files: [pdfFile],
+          title: 'Planilla de Servicios',
+          text: `Se adjunta planilla de servicios de ${currentDriver?.nombre}`
+        });
+      } else {
+        const url = URL.createObjectURL(pdfBlob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `Planilla_${currentDriver?.nombre.replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      console.error("Error al generar planilla:", err);
+      alert("No se pudo generar la planilla PDF.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const toggleSelection = (id: string) => {
@@ -464,6 +476,9 @@ export default function ValeScanApp() {
   };
 
   if (!mounted) return null;
+
+  type AppStep = 'auth' | 'scan' | 'review' | 'awaiting_form' | 'success';
+  type AuthMode = 'login' | 'register' | 'pending';
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-50 flex flex-col">
@@ -565,8 +580,8 @@ export default function ValeScanApp() {
                     {isSelectionMode ? 'Cancelar' : 'Seleccionar'}
                   </Button>
                   {isSelectionMode && selectedVales.length > 0 && (
-                    <Button size="sm" onClick={handleShareWhatsApp} className="bg-green-600 h-8 text-[10px] font-black uppercase">
-                      <Share2 className="w-3 h-3 mr-1" /> Compartir ({selectedVales.length})
+                    <Button size="sm" onClick={handleSharePlanilla} className="bg-green-600 h-8 text-[10px] font-black uppercase">
+                      <Share2 className="w-3 h-3 mr-1" /> Planilla ({selectedVales.length})
                     </Button>
                   )}
                 </div>
@@ -668,7 +683,7 @@ export default function ValeScanApp() {
             <div className="w-20 h-20 bg-blue-600/10 rounded-full flex items-center justify-center animate-pulse"><FileCheck className="w-10 h-10 text-blue-500" /></div>
             <div>
               <h2 className="text-xl font-black italic uppercase">¿Ya enviaste el formulario?</h2>
-              <p className="text-slate-400 text-xs mt-2 italic px-4">Si ya terminaste en Google Forms, confirma aquí para registrar el vale y descontar de tu saldo.</p>
+              <p className="text-slate-400 text-xs mt-2 italic px-4">Confirma para registrar en el historial.</p>
             </div>
             <div className="w-full space-y-3 px-4">
               <Button onClick={handleFinalConfirm} disabled={loading} className="w-full h-16 bg-green-600 font-black text-lg italic uppercase rounded-2xl">
@@ -677,7 +692,6 @@ export default function ValeScanApp() {
               <Button variant="outline" onClick={() => setStep('review')} className="w-full h-14 border-slate-800 text-slate-500 uppercase font-bold text-xs italic rounded-2xl">
                 NO, VOLVER A REVISAR
               </Button>
-              <Button variant="link" onClick={() => window.open(getPreFilledUrl(), '_blank')} className="text-blue-500 text-[10px] font-black uppercase italic underline">Abrir Formulario de nuevo</Button>
             </div>
           </div>
         )}
@@ -686,13 +700,12 @@ export default function ValeScanApp() {
           <div className="py-20 flex flex-col items-center text-center gap-6">
             <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center text-green-500"><CheckCircle2 className="w-12 h-12" /></div>
             <h2 className="text-2xl font-black italic uppercase">¡ÉXITO!</h2>
-            <p className="text-slate-400 text-sm italic">Vale registrado correctamente en el historial.</p>
+            <p className="text-slate-400 text-sm italic">Vale registrado correctamente.</p>
             <Button onClick={() => setStep('scan')} className="w-full h-14 bg-white text-slate-950 font-black italic rounded-2xl uppercase">Nuevo Escaneo</Button>
           </div>
         )}
       </div>
 
-      {/* Detalle del Vale en Historial */}
       <Dialog open={!!selectedVoucherDetail} onOpenChange={(open) => !open && setSelectedVoucherDetail(null)}>
         <DialogContent className="bg-slate-950 border-slate-800 text-slate-50 max-w-lg max-h-[90vh] overflow-y-auto p-0 rounded-3xl">
           <div className="sticky top-0 bg-slate-950/80 backdrop-blur-md p-4 border-b border-slate-800 flex items-center justify-between z-10">
@@ -713,12 +726,12 @@ export default function ValeScanApp() {
               <div className="bg-blue-600/5 border border-blue-600/20 p-4 rounded-2xl">
                 <p className="text-[10px] font-black text-blue-500 uppercase mb-2 italic">Resumen del Servicio</p>
                 <p className="text-xs text-slate-200 italic leading-relaxed">
-                  {selectedVoucherDetail.textoRedactado || "Sin resumen narrativo guardado."}
+                  {selectedVoucherDetail.textoRedactado || "Sin resumen narrativo."}
                 </p>
               </div>
 
               <div className="space-y-4">
-                <p className="text-[10px] font-black text-slate-500 uppercase italic">Datos del Registro</p>
+                <p className="text-[10px] font-black text-slate-500 uppercase italic">Datos Técnicos</p>
                 <div className="grid grid-cols-2 gap-3">
                   {VOUCHER_FIELDS.map((field) => (
                     <div key={field.id} className="bg-slate-900/50 p-2 rounded-xl border border-slate-900">
@@ -729,12 +742,6 @@ export default function ValeScanApp() {
                     </div>
                   ))}
                 </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-900 flex justify-center">
-                <Badge variant="outline" className="text-[9px] uppercase border-slate-800 text-slate-500">
-                  Registrado el {selectedVoucherDetail.fechaRegistro?.toDate?.().toLocaleString() || "N/A"}
-                </Badge>
               </div>
             </div>
           )}

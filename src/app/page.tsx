@@ -1,13 +1,12 @@
-
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { 
   Camera, Send, Smartphone, Loader2, CheckCircle2, 
   AlertCircle, History, Clock, 
-  ChevronRight, Wallet,
-  Image as ImageIcon, Edit3, MapPin, User as UserIcon,
-  Tag, Info, ExternalLink, Share2, Trash2, CheckSquare, Square
+  MapPin, User as UserIcon, Wallet,
+  Image as ImageIcon, ExternalLink, Share2, 
+  CheckSquare, Square, ChevronRight
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,10 +19,11 @@ import { cn } from '@/lib/utils';
 import { useFirebase } from '@/firebase/provider';
 import { 
   collection, query, where, getDocs, addDoc, serverTimestamp, 
-  doc, onSnapshot, updateDoc, increment, Unsubscribe, deleteDoc
+  doc, onSnapshot, updateDoc, increment, Unsubscribe
 } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 import { registrarMovimiento, getGlobalConfig } from '@/lib/storage';
+import { VOUCHER_FIELDS, DEFAULT_SURVEY_URL } from '@/lib/constants';
 
 type AppStep = 'auth' | 'scan' | 'review' | 'awaiting_form' | 'success';
 type AuthMode = 'login' | 'register' | 'pending';
@@ -43,7 +43,7 @@ export default function ValeScanApp() {
   const [currentDriver, setCurrentDriver] = useState<any>(null);
   const [config, setConfig] = useState<any>({
     costo_por_vale: 500,
-    url_encuesta: 'https://forms.gle/zFs9UPsMoMXndHjK7',
+    url_encuesta: DEFAULT_SURVEY_URL,
     form_mapping: {}
   });
 
@@ -139,7 +139,6 @@ export default function ValeScanApp() {
         const d = { id: snap.docs[0].id, ...snap.docs[0].data() };
         localStorage.setItem('valescan_current_driver', JSON.stringify(d));
         setCurrentDriver(d);
-        // El useEffect se encargará de redirigir según el status
       }
     } catch (err) {
       setError("Error al ingresar.");
@@ -188,13 +187,13 @@ export default function ValeScanApp() {
         img.src = event.target?.result as string;
         img.onload = () => {
           const canvas = document.createElement('canvas');
-          const MAX_WIDTH = 600;
+          const MAX_WIDTH = 700;
           const scaleSize = MAX_WIDTH / img.width;
           canvas.width = MAX_WIDTH;
           canvas.height = img.height * scaleSize;
           const ctx = canvas.getContext('2d');
           ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.6));
+          resolve(canvas.toDataURL('image/jpeg', 0.7));
         };
       };
     });
@@ -229,7 +228,7 @@ export default function ValeScanApp() {
       }
       setStep('review');
     } catch (err: any) { 
-      setError("Error de lectura. Asegúrate de que el vale esté bien iluminado.");
+      setError("Error de lectura. Intenta una foto más clara.");
     } finally { 
       setLoading(false); 
     }
@@ -238,16 +237,18 @@ export default function ValeScanApp() {
   const getPreFilledUrl = () => {
     if (!config.url_encuesta) return '#';
     let baseUrl = config.url_encuesta;
+    if (baseUrl.includes('/viewform')) {
+      baseUrl = baseUrl.replace('/viewform', '/viewform');
+    }
     const params = new URLSearchParams();
-    Object.keys(voucherData).forEach(key => {
-      const entryId = config.form_mapping[key];
+    VOUCHER_FIELDS.forEach(field => {
+      const entryId = config.form_mapping[field.id];
       if (entryId) {
-        params.append(entryId, (voucherData as any)[key] || '');
+        params.append(entryId, (voucherData as any)[field.id] || '');
       }
     });
-    return baseUrl.includes('?') 
-      ? `${baseUrl}&${params.toString()}` 
-      : `${baseUrl}?${params.toString()}`;
+    const connector = baseUrl.includes('?') ? '&' : '?';
+    return `${baseUrl}${connector}${params.toString()}`;
   };
 
   const handleFinalConfirm = async () => {
@@ -276,7 +277,7 @@ export default function ValeScanApp() {
       await loadHistory(currentDriver.documento);
       setStep('success');
     } catch (err) {
-      alert("Error al registrar el vale.");
+      alert("Error al registrar.");
     } finally {
       setLoading(false);
     }
@@ -286,7 +287,7 @@ export default function ValeScanApp() {
     const selectedItems = history.filter(v => selectedVales.includes(v.id));
     if (selectedItems.length === 0) return;
 
-    let text = `🚀 *RESUMEN DE VALES - VALESCAN*\n\n`;
+    let text = `🚀 *VALESCAN - RESUMEN DE SERVICIOS*\n\n`;
     selectedItems.forEach((v, idx) => {
       text += `*${idx + 1}. Vale #${v.numeroVale}*\n`;
       text += `📅 Fecha: ${v.fecha}\n`;
@@ -325,7 +326,7 @@ export default function ValeScanApp() {
         {step !== 'auth' && currentDriver && (
           <div className="flex items-center gap-3 bg-slate-900/50 px-3 py-1.5 rounded-full border border-slate-800">
             <div className="text-right">
-              <p className="text-[8px] font-black uppercase text-slate-500">Mi Saldo</p>
+              <p className="text-[8px] font-black uppercase text-slate-500">Saldo</p>
               <p className={cn("text-xs font-black", (currentDriver.saldo || 0) < config.costo_por_vale ? "text-red-500" : "text-green-500")}>
                 ${currentDriver.saldo || 0}
               </p>
@@ -364,7 +365,7 @@ export default function ValeScanApp() {
               <div className="text-center p-8 border-2 border-dashed border-slate-800 rounded-3xl">
                 <Clock className="w-12 h-12 text-amber-500 mx-auto mb-4" />
                 <h3 className="text-xl font-bold uppercase italic">Acceso Pendiente</h3>
-                <p className="text-slate-500 text-xs uppercase font-bold mt-2 italic">Espera a que administración apruebe tu cuenta</p>
+                <p className="text-slate-500 text-xs uppercase font-bold mt-2 italic">Administración debe aprobar tu registro</p>
                 <Button variant="ghost" onClick={() => { localStorage.removeItem('valescan_current_driver'); setStep('auth'); setAuthMode('login'); }} className="mt-4 text-xs">Cerrar Sesión</Button>
               </div>
             )}
@@ -375,7 +376,7 @@ export default function ValeScanApp() {
           <Tabs defaultValue="scanner" className="w-full">
             <TabsList className="grid w-full grid-cols-2 bg-slate-900 mb-6">
               <TabsTrigger value="scanner" className="font-bold uppercase italic"><Camera className="w-4 h-4 mr-2"/> Escáner</TabsTrigger>
-              <TabsTrigger value="history" className="font-bold uppercase italic"><History className="w-4 h-4 mr-2"/> Mis Vales</TabsTrigger>
+              <TabsTrigger value="history" className="font-bold uppercase italic"><History className="w-4 h-4 mr-2"/> Historial</TabsTrigger>
             </TabsList>
             
             <TabsContent value="scanner">
@@ -383,7 +384,7 @@ export default function ValeScanApp() {
                 <div className="p-8 border-2 border-dashed border-red-500/30 rounded-[2.5rem] bg-red-500/5 text-center space-y-4">
                   <AlertCircle className="w-16 h-16 text-red-500 mx-auto" />
                   <h2 className="text-2xl font-black italic uppercase text-red-500">Saldo Insuficiente</h2>
-                  <p className="text-slate-400 text-sm">Tu saldo actual es ${currentDriver?.saldo || 0}. Recarga para procesar nuevos vales.</p>
+                  <p className="text-slate-400 text-sm italic">Tu saldo es ${currentDriver?.saldo || 0}. Recarga para continuar.</p>
                 </div>
               ) : (
                 <div className="space-y-4">
@@ -394,7 +395,7 @@ export default function ValeScanApp() {
                     <input type="file" accept="image/*" capture="environment" className="hidden" ref={fileInputRef} onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} />
                   </div>
                   <Button variant="outline" className="w-full h-16 rounded-2xl border-slate-800 bg-slate-900/50 font-black italic uppercase" onClick={() => fileGalleryRef.current?.click()}>
-                    <ImageIcon className="w-5 h-5 mr-2" /> Seleccionar de Galería
+                    <ImageIcon className="w-5 h-5 mr-2" /> Galería de Archivos
                     <input type="file" accept="image/*" className="hidden" ref={fileGalleryRef} onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} />
                   </Button>
                 </div>
@@ -402,8 +403,8 @@ export default function ValeScanApp() {
             </TabsContent>
 
             <TabsContent value="history" className="space-y-4 pb-20">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-black uppercase italic text-slate-500">Historial de Servicios</h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-black uppercase italic text-slate-500">Vales Registrados</h3>
                 <div className="flex gap-2">
                   <Button variant="ghost" size="sm" onClick={() => setIsSelectionMode(!isSelectionMode)} className="text-[10px] font-bold uppercase">
                     {isSelectionMode ? 'Cancelar' : 'Seleccionar'}
@@ -418,7 +419,7 @@ export default function ValeScanApp() {
 
               <div className="space-y-3">
                 {history.length === 0 ? (
-                  <div className="py-20 text-center text-slate-600 font-bold uppercase italic text-xs">No hay vales registrados</div>
+                  <div className="py-20 text-center text-slate-600 font-bold uppercase italic text-xs">Sin registros aún</div>
                 ) : history.map(v => (
                   <div key={v.id} onClick={() => isSelectionMode && toggleSelection(v.id)} 
                        className={cn(
@@ -461,16 +462,18 @@ export default function ValeScanApp() {
           </Tabs>
         )}
 
-        {loading && <div className="py-20 text-center"><Loader2 className="w-12 h-12 animate-spin text-blue-500 mx-auto" /></div>}
+        {loading && (
+          <div className="py-20 flex flex-col items-center gap-4">
+            <Loader2 className="w-12 h-12 animate-spin text-blue-500" />
+            <p className="text-xs font-black uppercase italic text-slate-500 animate-pulse">Procesando con IA...</p>
+          </div>
+        )}
 
         {step === 'review' && !loading && (
           <div className="space-y-6 pb-24">
             {previewUrl && (
               <div className="relative rounded-[2rem] overflow-hidden border-2 border-slate-800 bg-slate-900 aspect-[4/3]">
                 <img src={previewUrl} alt="Vista previa" className="w-full h-full object-contain" />
-                <div className="absolute top-4 left-4">
-                  <Badge className="bg-blue-600/80 backdrop-blur-md uppercase text-[9px]">Captura procesada</Badge>
-                </div>
               </div>
             )}
 
@@ -478,37 +481,35 @@ export default function ValeScanApp() {
               <div className="bg-red-600/20 border border-red-600 p-4 rounded-2xl flex items-start gap-3">
                 <AlertCircle className="text-red-600 w-5 h-5" />
                 <div>
-                  <p className="text-red-500 font-black uppercase text-xs">VALE POSIBLEMENTE DUPLICADO</p>
-                  <p className="text-[10px] text-red-300">Este número de vale ya fue registrado por {duplicateAlert.nombre} el {duplicateAlert.fecha}.</p>
+                  <p className="text-red-500 font-black uppercase text-xs">POSIBLE DUPLICADO</p>
+                  <p className="text-[10px] text-red-300">Vale ya registrado por {duplicateAlert.nombre} el {duplicateAlert.fecha}.</p>
                 </div>
               </div>
             )}
             
             <Card className="bg-slate-900 border-slate-800">
               <CardHeader className="p-4 border-b border-slate-800 flex flex-row items-center justify-between">
-                <CardTitle className="text-sm font-black uppercase italic">Verificar Información</CardTitle>
+                <CardTitle className="text-sm font-black uppercase italic">Revisión de Extracción</CardTitle>
                 <Badge variant="outline" className="text-[9px] uppercase">IA Multimodal</Badge>
               </CardHeader>
-              <CardContent className="p-4 space-y-6">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Nº Vale</Label><Input value={voucherData.numeroVale} onChange={(e) => setVoucherData({...voucherData, numeroVale: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Fecha</Label><Input value={voucherData.fecha} onChange={(e) => setVoucherData({...voucherData, fecha: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                </div>
-
-                <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Cliente</Label><Input value={voucherData.cliente} onChange={(e) => setVoucherData({...voucherData, cliente: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Origen</Label><Input value={voucherData.origen} onChange={(e) => setVoucherData({...voucherData, origen: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                  <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Destino</Label><Input value={voucherData.destino} onChange={(e) => setVoucherData({...voucherData, destino: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
-                </div>
-
-                <div className="space-y-1"><Label className="text-[8px] font-black uppercase text-slate-500">Pasajero</Label><Input value={voucherData.usuarioNombre} onChange={(e) => setVoucherData({...voucherData, usuarioNombre: e.target.value})} className="bg-slate-950 text-xs h-8" /></div>
+              <CardContent className="p-4 space-y-4">
+                {VOUCHER_FIELDS.map((field) => (
+                  <div key={field.id} className="space-y-1">
+                    <Label className="text-[8px] font-black uppercase text-slate-500">{field.label}</Label>
+                    <Input 
+                      value={(voucherData as any)[field.id] || ''} 
+                      onChange={(e) => setVoucherData({...voucherData, [field.id]: e.target.value})} 
+                      placeholder={field.placeholder}
+                      className="bg-slate-950 text-xs h-9 border-slate-800" 
+                    />
+                  </div>
+                ))}
               </CardContent>
             </Card>
 
             <div className="fixed bottom-0 left-0 right-0 p-4 bg-slate-950/90 border-t border-slate-800 flex gap-3 backdrop-blur-md z-40">
-              <Button variant="outline" onClick={() => setStep('scan')} className="flex-1 h-14 font-black uppercase">Volver</Button>
-              <Button disabled={!!duplicateAlert} onClick={() => setStep('awaiting_form')} className="flex-[2] h-14 bg-blue-600 font-black text-lg italic uppercase">Continuar</Button>
+              <Button variant="outline" onClick={() => setStep('scan')} className="flex-1 h-14 font-black uppercase rounded-2xl">Volver</Button>
+              <Button disabled={!!duplicateAlert} onClick={() => setStep('awaiting_form')} className="flex-[2] h-14 bg-blue-600 font-black text-lg italic uppercase rounded-2xl shadow-lg shadow-blue-600/20">Continuar</Button>
             </div>
           </div>
         )}
@@ -517,14 +518,14 @@ export default function ValeScanApp() {
           <div className="py-12 flex flex-col items-center text-center gap-8">
             <div className="w-20 h-20 bg-blue-600/10 rounded-full flex items-center justify-center animate-pulse"><Send className="w-10 h-10 text-blue-500" /></div>
             <div>
-              <h2 className="text-xl font-black italic uppercase">Confirmar y Abrir</h2>
-              <p className="text-slate-400 text-xs mt-2 italic">Se registrará el vale en tu historial y se abrirá el formulario pre-llenado.</p>
+              <h2 className="text-xl font-black italic uppercase">Confirmar Registro</h2>
+              <p className="text-slate-400 text-xs mt-2 italic">Se registrará el vale en tu cuenta y se abrirá el formulario oficial de Google.</p>
             </div>
             <div className="w-full space-y-3">
-              <Button onClick={handleFinalConfirm} disabled={loading} className="w-full h-16 bg-green-600 font-black text-lg italic uppercase flex items-center justify-center gap-2">
+              <Button onClick={handleFinalConfirm} disabled={loading} className="w-full h-16 bg-green-600 font-black text-lg italic uppercase flex items-center justify-center gap-2 rounded-2xl">
                 GUARDAR Y ABRIR <ExternalLink className="w-5 h-5" />
               </Button>
-              <Button variant="ghost" onClick={() => setStep('review')} className="w-full text-slate-500 uppercase font-bold text-[10px]">No, revisar datos otra vez</Button>
+              <Button variant="ghost" onClick={() => setStep('review')} className="w-full text-slate-500 uppercase font-bold text-[10px]">Corregir datos</Button>
             </div>
           </div>
         )}
@@ -532,9 +533,9 @@ export default function ValeScanApp() {
         {step === 'success' && (
           <div className="py-20 flex flex-col items-center text-center gap-6">
             <div className="w-20 h-20 bg-green-500/10 rounded-full flex items-center justify-center text-green-500"><CheckCircle2 className="w-12 h-12" /></div>
-            <h2 className="text-2xl font-black italic uppercase">¡LISTO!</h2>
-            <p className="text-slate-400 text-sm italic">Vale guardado. Recuerda completar el envío en la pestaña de Google Forms.</p>
-            <Button onClick={() => setStep('scan')} className="w-full h-14 bg-white text-slate-950 font-black italic rounded-2xl uppercase">Procesar otro vale</Button>
+            <h2 className="text-2xl font-black italic uppercase">¡ÉXITO!</h2>
+            <p className="text-slate-400 text-sm italic">Vale registrado. No olvides pulsar "Enviar" en Google Forms si ya terminó de cargar.</p>
+            <Button onClick={() => setStep('scan')} className="w-full h-14 bg-white text-slate-950 font-black italic rounded-2xl uppercase">Nuevo Escaneo</Button>
           </div>
         )}
       </div>

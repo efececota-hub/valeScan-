@@ -1,4 +1,3 @@
-
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -19,15 +18,9 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { registrarMovimiento } from '@/lib/storage';
+import { VOUCHER_FIELDS, DEFAULT_SURVEY_URL } from '@/lib/constants';
 
 const ADMIN_PIN = "1234";
-
-const VOUCHER_FIELDS = [
-  "numeroVale", "cliente", "fecha", "horaInicio", "horaFinal", 
-  "solicitante", "centroCostos", "area", "origen", "destino", 
-  "placa", "usuarioNombre", "usuarioIdentificacion", "usuarioCargo", 
-  "conductor", "descripcionServicio", "observaciones"
-];
 
 export default function AdminPanel() {
   const { db, isReady } = useFirebase();
@@ -37,7 +30,7 @@ export default function AdminPanel() {
   const [conductores, setConductores] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [costoVale, setCostoVale] = useState<number>(500);
-  const [urlEncuesta, setUrlEncuesta] = useState<string>('');
+  const [urlEncuesta, setUrlEncuesta] = useState<string>(DEFAULT_SURVEY_URL);
   const [formMapping, setFormMapping] = useState<Record<string, string>>({});
   const [rechargeAmount, setRechargeAmount] = useState<Record<string, string>>({});
 
@@ -57,7 +50,7 @@ export default function AdminPanel() {
         if (snap.exists()) {
           const data = snap.data();
           setCostoVale(data.costo_por_vale || 500);
-          setUrlEncuesta(data.url_encuesta || '');
+          setUrlEncuesta(data.url_encuesta || DEFAULT_SURVEY_URL);
           setFormMapping(data.form_mapping || {});
         }
 
@@ -96,7 +89,7 @@ export default function AdminPanel() {
       });
       alert("Configuración guardada correctamente");
     } catch (err) {
-      alert("Error al guardar: Verifica las reglas de Firestore.");
+      alert("Error al guardar.");
     }
   };
 
@@ -121,7 +114,7 @@ export default function AdminPanel() {
         conductorDoc: conductor.documento,
         tipo: "recarga",
         monto: amount,
-        detalle: "Recarga de saldo por administrador"
+        detalle: "Recarga por administrador"
       });
       setRechargeAmount({ ...rechargeAmount, [conductor.id]: '' });
       alert(`$${amount} cargados a ${conductor.nombre}`);
@@ -138,8 +131,8 @@ export default function AdminPanel() {
             <div className="w-16 h-16 bg-blue-600/10 rounded-full flex items-center justify-center mx-auto mb-4">
               <ShieldCheck className="w-8 h-8 text-blue-500" />
             </div>
-            <CardTitle className="text-xl font-black uppercase italic">Acceso Restringido</CardTitle>
-            <CardDescription>Solo personal de Transnova</CardDescription>
+            <CardTitle className="text-xl font-black uppercase italic">Control Operativo</CardTitle>
+            <CardDescription>Acceso restringido Transnova</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <Input 
@@ -150,8 +143,8 @@ export default function AdminPanel() {
               onChange={(e) => setPin(e.target.value)}
               className="text-center text-3xl h-16 tracking-[1em] font-black bg-slate-950 border-slate-800"
             />
-            <Button onClick={handleLogin} className="w-full h-12 bg-blue-600 font-bold uppercase italic">Ingresar al Panel</Button>
-            <Link href="/" className="block text-center text-[10px] text-slate-500 hover:text-white uppercase font-bold">Volver al Escáner</Link>
+            <Button onClick={handleLogin} className="w-full h-12 bg-blue-600 font-bold uppercase italic rounded-xl">Ingresar</Button>
+            <Link href="/" className="block text-center text-[10px] text-slate-500 hover:text-white uppercase font-bold">Volver al App</Link>
           </CardContent>
         </Card>
       </div>
@@ -163,7 +156,7 @@ export default function AdminPanel() {
       <header className="max-w-6xl mx-auto flex items-center justify-between mb-8">
         <div className="flex items-center gap-4">
           <Link href="/"><Button variant="ghost" size="icon" className="text-slate-400"><ArrowLeft /></Button></Link>
-          <h1 className="text-2xl font-black italic uppercase">Gestión Operativa</h1>
+          <h1 className="text-2xl font-black italic uppercase">Configuración</h1>
         </div>
       </header>
 
@@ -171,11 +164,11 @@ export default function AdminPanel() {
         <div className="space-y-6 md:col-span-1">
           <Card className="bg-slate-900 border-slate-800">
             <CardHeader>
-              <CardTitle className="text-sm font-black uppercase italic text-blue-500">Configuración Global</CardTitle>
+              <CardTitle className="text-sm font-black uppercase italic text-blue-500">Tarifas y Enlaces</CardTitle>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-1">
-                <label className="text-[10px] font-bold text-slate-500 uppercase">Tarifa por Vale (COP)</label>
+                <label className="text-[10px] font-bold text-slate-500 uppercase">Costo por Vale (COP)</label>
                 <Input 
                   type="number" 
                   value={costoVale} 
@@ -186,7 +179,7 @@ export default function AdminPanel() {
               
               <div className="space-y-1">
                 <label className="text-[10px] font-bold text-slate-500 uppercase flex items-center gap-1">
-                  <LinkIcon className="w-2 h-2" /> Enlace Google Forms (viewform)
+                  <LinkIcon className="w-2 h-2" /> Google Form URL
                 </label>
                 <Input 
                   type="text" 
@@ -197,7 +190,7 @@ export default function AdminPanel() {
                 />
               </div>
 
-              <Button onClick={saveGlobalConfig} className="w-full bg-blue-600 font-bold uppercase"><Save className="w-4 h-4 mr-2" /> Guardar Todo</Button>
+              <Button onClick={saveGlobalConfig} className="w-full bg-blue-600 font-bold uppercase rounded-xl"><Save className="w-4 h-4 mr-2" /> Guardar Ajustes</Button>
             </CardContent>
           </Card>
 
@@ -205,18 +198,18 @@ export default function AdminPanel() {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <Database className="w-4 h-4 text-amber-500" />
-                <CardTitle className="text-sm font-black uppercase italic text-amber-500">Mapeo de Campos (Entry IDs)</CardTitle>
+                <CardTitle className="text-sm font-black uppercase italic text-amber-500">Mapeo de Vales</CardTitle>
               </div>
-              <CardDescription className="text-[10px] uppercase font-bold text-slate-500">Vincula la IA con Google Forms</CardDescription>
+              <CardDescription className="text-[10px] uppercase font-bold text-slate-500">Vincula campos con entry.XXXX</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
               {VOUCHER_FIELDS.map((field) => (
-                <div key={field} className="space-y-1">
-                  <label className="text-[8px] font-black text-slate-400 uppercase">{field}</label>
+                <div key={field.id} className="space-y-1">
+                  <label className="text-[8px] font-black text-slate-400 uppercase">{field.label}</label>
                   <Input 
                     placeholder="entry.123456789"
-                    value={formMapping[field] || ''}
-                    onChange={(e) => setFormMapping({...formMapping, [field]: e.target.value})}
+                    value={formMapping[field.id] || ''}
+                    onChange={(e) => setFormMapping({...formMapping, [field.id]: e.target.value})}
                     className="h-7 text-[10px] bg-slate-950 border-slate-800 font-mono"
                   />
                 </div>
@@ -226,7 +219,7 @@ export default function AdminPanel() {
         </div>
 
         <div className="md:col-span-2 space-y-4">
-          <h2 className="text-sm font-black uppercase italic text-slate-500 ml-1">Control de Conductores</h2>
+          <h2 className="text-sm font-black uppercase italic text-slate-500 ml-1">Estado de Conductores</h2>
           {loading ? (
             <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-blue-500" /></div>
           ) : conductores.map((c) => (
@@ -237,7 +230,7 @@ export default function AdminPanel() {
                     <div className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center"><User className="w-5 h-5 text-slate-400" /></div>
                     <div>
                       <h3 className="font-black italic uppercase text-sm">{c.nombre}</h3>
-                      <p className="text-[10px] text-slate-500 font-mono">ID: {c.documento}</p>
+                      <p className="text-[10px] text-slate-500 font-mono">CC: {c.documento}</p>
                       <Badge variant="outline" className={cn(
                         "text-[9px] uppercase font-bold mt-1",
                         c.status === 'aprobado' ? "bg-green-500/10 text-green-500 border-green-500/20" : "bg-amber-500/10 text-amber-500 border-amber-500/20"
@@ -252,7 +245,7 @@ export default function AdminPanel() {
                     </div>
                     <div className="flex items-center gap-2">
                       <Input 
-                        placeholder="COP" 
+                        placeholder="Monto" 
                         type="number"
                         className="w-20 h-8 text-xs bg-slate-900 border-slate-800"
                         value={rechargeAmount[c.id] || ''}
@@ -266,7 +259,7 @@ export default function AdminPanel() {
                     {c.status !== 'aprobado' && (
                       <Button size="icon" variant="ghost" onClick={() => updateStatus(c.id, 'aprobado')} className="text-green-500"><CheckCircle /></Button>
                     )}
-                    <Button size="icon" variant="ghost" onClick={() => { if(confirm("¿Eliminar conductor?")) deleteDoc(doc(db!, "conductores", c.id)) }} className="text-slate-600 hover:text-red-500"><Trash2 className="w-5 h-5" /></Button>
+                    <Button size="icon" variant="ghost" onClick={() => { if(confirm("¿Eliminar?")) deleteDoc(doc(db!, "conductores", c.id)) }} className="text-slate-600 hover:text-red-500"><Trash2 className="w-5 h-5" /></Button>
                   </div>
                 </div>
               </CardContent>

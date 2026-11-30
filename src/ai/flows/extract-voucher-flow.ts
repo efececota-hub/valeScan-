@@ -1,4 +1,3 @@
-
 'use server';
 /**
  * @fileOverview Agente de IA optimizado para extracción de alta velocidad de vales de transporte.
@@ -37,9 +36,9 @@ const voucherPrompt = ai.definePrompt({
   name: 'extractVoucherPrompt',
   input: { schema: ExtractVoucherInputSchema },
   output: { schema: ExtractVoucherOutputSchema },
-  prompt: `Eres un asistente de extracción de datos para vales de transporte.
-Extrae la información de la imagen de forma concisa y estructurada.
-Si un campo no es visible o es ilegible, usa "".
+  prompt: `Eres un asistente de extracción de datos para vales de transporte de alta precisión.
+Extrae la información de la imagen de forma estructurada. Sé lo más preciso posible con los nombres de pasajeros y placas.
+Si un campo no es visible, usa "".
 
 Imagen: {{media url=photoDataUri}}`,
 });

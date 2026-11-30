@@ -136,6 +136,12 @@ export async function POST(request: Request) {
       // REGLA: Solicitante (Regla específica para fuzzy matching y Otros)
       const isSolicitante = title.includes("solicitante") || title.includes("solicita") || title.includes("encargado");
 
+      // REGLA: Peajes (Siempre 0)
+      const isPeaje = title.includes("peaje") || title.includes("peajes");
+
+      // REGLA: Sugerencia del servicio (0 si vacío, o texto del vale)
+      const isSugerencia = title.includes("sugerencia") || title.includes("sugerencias");
+
       if (isNumPasajeros) {
         const namesStr = voucherData.usuarioNombre || "";
         const names = namesStr.split(/[,/]| y /).filter((n: string) => n.trim().length > 2);
@@ -150,6 +156,11 @@ export async function POST(request: Request) {
         matchedKey = "horaInicio";
       } else if (isSolicitante) {
         matchedKey = "solicitante";
+      } else if (isPeaje) {
+        customValue = "0";
+      } else if (isSugerencia) {
+        const sugg = (voucherData.observaciones || "").trim();
+        customValue = sugg.length > 0 ? sugg : "0";
       } else {
         for (const [label, key] of Object.entries(mappingTable)) {
           if (normalizeDisplay(title).includes(normalizeDisplay(label))) {
@@ -170,7 +181,6 @@ export async function POST(request: Request) {
           let bestMatch = null;
           let bestScore = 0;
 
-          // Filtrar lista de opciones reales ignorando "Otros" genérico si existiera como entrada vacía
           const validOptions = optionsData.filter((opt: any) => opt[0] && opt[0].trim() !== "");
 
           for (const opt of validOptions) {
@@ -185,11 +195,10 @@ export async function POST(request: Request) {
           if (bestScore >= 0.75 && bestMatch) {
             params.set(`entry.${entryId}`, bestMatch);
           } else {
-            // Activar la opción "Otros" mediante parámetros de pre-llenado de Google Forms
             params.set(`entry.${entryId}`, "__other_option__");
             params.set(`entry.${entryId}.other_option_response`, val);
           }
-          continue; // Salta al siguiente item
+          continue; 
         }
 
         if (matchedKey === "placa") {

@@ -15,7 +15,6 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Checkbox } from "@/components/ui/checkbox";
 import { extractVoucher, ExtractVoucherOutput } from '@/ai/flows/extract-voucher-flow';
 import { cn } from '@/lib/utils';
 import { useFirebase } from '@/firebase/provider';
@@ -127,6 +126,59 @@ export default function ValeScanApp() {
     }
   };
 
+  const handleAuth = async () => {
+    if (!db || !driverDoc) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const q = query(collection(db, "conductores"), where("documento", "==", driverDoc));
+      const snap = await getDocs(q);
+      if (snap.empty) {
+        setError("Conductor no encontrado. Regístrate primero.");
+      } else {
+        const d = { id: snap.docs[0].id, ...snap.docs[0].data() };
+        localStorage.setItem('valescan_current_driver', JSON.stringify(d));
+        setCurrentDriver(d);
+        // El useEffect se encargará de redirigir según el status
+      }
+    } catch (err) {
+      setError("Error al ingresar.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRegister = async () => {
+    if (!db || !driverDoc || !driverName) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const q = query(collection(db, "conductores"), where("documento", "==", driverDoc));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        setError("Este documento ya está registrado.");
+        return;
+      }
+
+      const docRef = await addDoc(collection(db, "conductores"), {
+        nombre: driverName,
+        documento: driverDoc,
+        saldo: 0,
+        status: 'pendiente',
+        fechaRegistro: serverTimestamp()
+      });
+
+      const d = { id: docRef.id, nombre: driverName, documento: driverDoc, saldo: 0, status: 'pendiente' };
+      localStorage.setItem('valescan_current_driver', JSON.stringify(d));
+      setCurrentDriver(d);
+      setAuthMode('pending');
+    } catch (err) {
+      setError("Error al registrarse.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const compressImage = (file: File): Promise<string> => {
     return new Promise((resolve) => {
       const reader = new FileReader();
@@ -142,7 +194,6 @@ export default function ValeScanApp() {
           canvas.height = img.height * scaleSize;
           const ctx = canvas.getContext('2d');
           ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
-          // Calidad baja para ahorrar espacio en Firestore pero legible para Gemini
           resolve(canvas.toDataURL('image/jpeg', 0.6));
         };
       };
@@ -179,7 +230,6 @@ export default function ValeScanApp() {
       setStep('review');
     } catch (err: any) { 
       setError("Error de lectura. Asegúrate de que el vale esté bien iluminado.");
-      setStep('review'); 
     } finally { 
       setLoading(false); 
     }
@@ -206,7 +256,7 @@ export default function ValeScanApp() {
     try {
       await addDoc(collection(db, "vales"), {
         ...voucherData,
-        fotoVoucher: previewUrl, // Guardamos la foto comprimida
+        fotoVoucher: previewUrl,
         conductorNombre: currentDriver.nombre,
         conductorDoc: currentDriver.documento,
         fechaRegistro: serverTimestamp()
@@ -315,6 +365,7 @@ export default function ValeScanApp() {
                 <Clock className="w-12 h-12 text-amber-500 mx-auto mb-4" />
                 <h3 className="text-xl font-bold uppercase italic">Acceso Pendiente</h3>
                 <p className="text-slate-500 text-xs uppercase font-bold mt-2 italic">Espera a que administración apruebe tu cuenta</p>
+                <Button variant="ghost" onClick={() => { localStorage.removeItem('valescan_current_driver'); setStep('auth'); setAuthMode('login'); }} className="mt-4 text-xs">Cerrar Sesión</Button>
               </div>
             )}
           </div>
@@ -416,7 +467,7 @@ export default function ValeScanApp() {
           <div className="space-y-6 pb-24">
             {previewUrl && (
               <div className="relative rounded-[2rem] overflow-hidden border-2 border-slate-800 bg-slate-900 aspect-[4/3]">
-                <img src={previewUrl} alt="Vista previa del vale" className="w-full h-full object-contain" />
+                <img src={previewUrl} alt="Vista previa" className="w-full h-full object-contain" />
                 <div className="absolute top-4 left-4">
                   <Badge className="bg-blue-600/80 backdrop-blur-md uppercase text-[9px]">Captura procesada</Badge>
                 </div>

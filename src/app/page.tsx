@@ -240,13 +240,18 @@ export default function ValeScanApp() {
     let baseUrl = config.url_encuesta.trim();
     
     const params = new URLSearchParams();
+    const mapping = config.form_mapping || {};
+
     VOUCHER_FIELDS.forEach(field => {
-      const entryId = config.form_mapping[field.id];
-      // Solo mapeamos si el ID empieza con entry. para evitar errores
-      if (entryId && entryId.startsWith('entry.')) {
+      let entryId = mapping[field.id];
+      if (entryId) {
+        entryId = entryId.trim();
+        // Asegurar que tenga el prefijo entry. para que Google Forms lo reconozca
+        const finalEntryId = entryId.startsWith('entry.') ? entryId : `entry.${entryId}`;
         const val = (voucherData as any)[field.id];
+        
         if (val !== undefined && val !== null && val.toString().trim() !== '') {
-          params.append(entryId, val.toString().trim());
+          params.append(finalEntryId, val.toString().trim());
         }
       }
     });
@@ -254,8 +259,16 @@ export default function ValeScanApp() {
     const queryString = params.toString();
     if (!queryString) return baseUrl;
 
-    const connector = baseUrl.includes('?') ? '&' : '?';
-    return `${baseUrl}${connector}${queryString}`;
+    // Limpiar posibles fragmentos (#) de la URL base que impiden cargar parámetros
+    const [urlWithoutFragment, fragment] = baseUrl.split('#');
+    const connector = urlWithoutFragment.includes('?') ? '&' : '?';
+    let finalUrl = `${urlWithoutFragment}${connector}${queryString}`;
+    
+    if (fragment) {
+      finalUrl += `#${fragment}`;
+    }
+
+    return finalUrl;
   };
 
   const handleOpenForm = () => {

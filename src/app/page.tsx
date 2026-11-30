@@ -335,16 +335,20 @@ export default function ValeScanApp() {
       doc.text(`Conductor: ${currentDriver?.nombre || 'N/A'}`, 14, 32);
       doc.text(`Fecha de generación: ${generationDate}`, 14, 38);
 
-      const tableData = selectedItems.map(v => [
-        v.fecha || '',
-        v.origen || '',
-        (v.destino || '').replace(/\s*\/\s*/g, '\n'),
-        `#${v.numeroVale || ''}`,
-        v.cliente || '',
-        v.horaInicio || '',
-        v.peajes && v.peajes !== "0" ? `$${v.peajes}` : '-',
-        v.tiempoEspera && v.tiempoEspera !== "0" ? v.tiempoEspera : '-'
-      ]);
+      const tableData = selectedItems.map(v => {
+        // Saneamiento de datos con valores seguros por defecto
+        const fecha = v.fecha || '-';
+        const origen = v.origen || '-';
+        const destinoRaw = v.destino || '-';
+        const destino = destinoRaw.toString().replace(/\s*\/\s*/g, '\n');
+        const numeroVale = `#${v.numeroVale || '-'}`;
+        const cliente = v.cliente || '-';
+        const hora = v.horaInicio || '-';
+        const peajes = v.peajes && v.peajes !== "0" ? `$${v.peajes}` : '-';
+        const espera = v.tiempoEspera && v.tiempoEspera !== "0" ? v.tiempoEspera : '-';
+
+        return [fecha, origen, destino, numeroVale, cliente, hora, peajes, espera];
+      });
 
       autoTable(doc, {
         startY: 45,
@@ -371,9 +375,9 @@ export default function ValeScanApp() {
         }
       });
 
-      const finalY = (doc as any).lastAutoTable.finalY + 10;
+      const finalY = (doc as any).lastAutoTable?.finalY || 100;
       doc.setFont("helvetica", "bold");
-      doc.text(`Total de servicios: ${selectedItems.length}`, 14, finalY);
+      doc.text(`Total de servicios: ${selectedItems.length}`, 14, finalY + 10);
 
       const photos = selectedItems.filter(v => v.fotoVoucher);
       if (photos.length > 0) {
@@ -389,33 +393,34 @@ export default function ValeScanApp() {
           }
           
           doc.setFontSize(10);
-          doc.text(`Vale #${v.numeroVale}`, 14, yPos);
+          doc.text(`Vale #${v.numeroVale || 'S/N'}`, 14, yPos);
           try {
             if (v.fotoVoucher && v.fotoVoucher.startsWith('data:image')) {
               doc.addImage(v.fotoVoucher, 'JPEG', 14, yPos + 5, 80, 60);
               yPos += 75;
             }
           } catch (e) {
-            console.error("Error adding image to PDF:", e);
+            console.error("Error al incluir imagen en PDF:", e);
             yPos += 15;
           }
         }
       }
 
       const pdfBlob = doc.output('blob');
-      const pdfFile = new File([pdfBlob], 'planilla-servicios.pdf', { type: 'application/pdf' });
+      const pdfFileName = `Planilla_${(currentDriver?.nombre || 'Servicios').replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`;
+      const pdfFile = new File([pdfBlob], pdfFileName, { type: 'application/pdf' });
 
       let shared = false;
-      if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
         try {
           await navigator.share({
             files: [pdfFile],
             title: 'Planilla de Servicios',
-            text: `Planilla de servicios de ${currentDriver?.nombre}`
+            text: `Planilla de servicios de ${currentDriver?.nombre || 'conductor'}`
           });
           shared = true;
         } catch (shareErr) {
-          console.log("Share failed or cancelled, falling back to download.");
+          console.warn("Compartir cancelado o fallido, intentando descarga.");
         }
       }
 
@@ -423,7 +428,7 @@ export default function ValeScanApp() {
         const url = URL.createObjectURL(pdfBlob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `Planilla_${(currentDriver?.nombre || 'Servicios').replace(/\s+/g, '_')}_${new Date().getTime()}.pdf`;
+        link.download = pdfFileName;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -431,7 +436,7 @@ export default function ValeScanApp() {
       }
     } catch (err) {
       console.error("Error al generar planilla:", err);
-      alert("No se pudo generar la planilla PDF.");
+      alert("No se pudo generar la planilla PDF. Intenta de nuevo.");
     } finally {
       setLoading(false);
     }
@@ -600,8 +605,9 @@ export default function ValeScanApp() {
                     {isSelectionMode ? 'Cancelar' : 'Seleccionar'}
                   </Button>
                   {isSelectionMode && selectedVales.length > 0 && (
-                    <Button size="sm" onClick={handleSharePlanilla} className="bg-green-600 h-8 text-[10px] font-black uppercase">
-                      <Share2 className="w-3 h-3 mr-1" /> Planilla ({selectedVales.length})
+                    <Button size="sm" onClick={handleSharePlanilla} disabled={loading} className="bg-green-600 h-8 text-[10px] font-black uppercase">
+                      {loading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Share2 className="w-3 h-3 mr-1" />}
+                      Planilla ({selectedVales.length})
                     </Button>
                   )}
                 </div>
@@ -639,7 +645,7 @@ export default function ValeScanApp() {
           </Tabs>
         )}
 
-        {loading && (
+        {loading && step !== 'scan' && (
           <div className="py-20 flex flex-col items-center gap-4">
             <Loader2 className="w-12 h-12 animate-spin text-blue-500" />
             <p className="text-xs font-black uppercase italic text-slate-500 animate-pulse">Procesando...</p>

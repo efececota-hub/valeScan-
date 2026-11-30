@@ -84,6 +84,11 @@ export async function POST(request: Request) {
       // REGLA: Búsqueda de ID de Pasajeros (Solo números)
       const isIdPasajeros = (title.includes("id") || title.includes("identificacion") || title.includes("cedula") || title.includes("documento")) && (title.includes("pasajero") || title.includes("usuario"));
       
+      // REGLA: Búsqueda de Nombres de Pasajeros (Solo texto de nombres)
+      const isNombrePasajeros = (title.includes("nombre") || title.includes("usuario") || title.includes("pasajero")) && 
+                                (title.includes("pasajero") || title.includes("servicio") || title.includes("usuario")) && 
+                                !isNumPasajeros && !isIdPasajeros;
+      
       // REGLA: Hora de Salida Únicamente
       const isHoraSalida = title.includes("hora") && (title.includes("salida") || title.includes("inicio") || title.includes("recogida"));
 
@@ -94,6 +99,10 @@ export async function POST(request: Request) {
       } else if (isIdPasajeros) {
         const ids = (voucherData.usuarioIdentificacion || "").match(/\d{5,}/g);
         customValue = ids ? ids.join(", ") : "";
+      } else if (isNombrePasajeros) {
+        // Enviar solo los nombres de los pasajeros leídos del vale
+        const namesOnly = (voucherData.usuarioNombre || "").replace(/\d{6,}/g, "").replace(/[,]\s*$/, "").trim();
+        customValue = namesOnly;
       } else if (isHoraSalida) {
         matchedKey = "horaInicio";
       } else {

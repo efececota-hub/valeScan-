@@ -97,8 +97,8 @@ export async function POST(request: Request) {
                                 !title.includes("cantidad") && !title.includes("numero") && !title.includes("número") &&
                                 !title.includes("id") && !title.includes("identificacion") && !title.includes("identificación");
       
-      // REGLA: Hora de Salida Únicamente
-      const isHoraSalida = title.includes("hora") && (title.includes("salida") || title.includes("inicio") || title.includes("recogida"));
+      // REGLA: Hora de Salida Únicamente (Título "Hora" o descriptivos)
+      const isHoraSalida = title === "hora" || (title.includes("hora") && (title.includes("salida") || title.includes("inicio") || title.includes("recogida")));
 
       if (isNumPasajeros) {
         const namesStr = voucherData.usuarioNombre || "";
@@ -138,7 +138,9 @@ export async function POST(request: Request) {
           }
         } 
         else if (isHoraSalida) {
-          const timeMatch = val.match(/(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?/);
+          // Normalizar separadores punto o espacio antes de procesar
+          const normalizedTime = val.replace('.', ':').replace(/\s+/g, ' ');
+          const timeMatch = normalizedTime.match(/(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)?/i);
           if (timeMatch) {
             let [_, h, min, meridiem] = timeMatch;
             let hour = parseInt(h);
@@ -150,6 +152,7 @@ export async function POST(request: Request) {
             const mStr = min.padStart(2, '0');
             val = `${hStr}:${mStr}`;
             
+            // Si es campo nativo de Hora (Tipo 10), pre-llenar sub-campos de Google Forms
             if (type === 10) {
               params.set(`entry.${entryId}_hour`, hStr);
               params.set(`entry.${entryId}_minute`, mStr);

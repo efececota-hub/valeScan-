@@ -7,7 +7,8 @@ import {
   AlertCircle, History, Clock, 
   MapPin, User as UserIcon, Wallet,
   Image as ImageIcon, Share2, 
-  CheckSquare, Square, FileCheck
+  CheckSquare, Square, FileCheck, Eye,
+  X
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +16,9 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { 
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose 
+} from "@/components/ui/dialog";
 import { extractVoucher, ExtractVoucherOutput } from '@/ai/flows/extract-voucher-flow';
 import { cn } from '@/lib/utils';
 import { useFirebase } from '@/firebase/provider';
@@ -64,6 +68,7 @@ export default function ValeScanApp() {
   const [history, setHistory] = useState<any[]>([]);
   const [selectedVales, setSelectedVales] = useState<string[]>([]);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectedVoucherDetail, setSelectedVoucherDetail] = useState<any | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileGalleryRef = useRef<HTMLInputElement>(null);
@@ -315,6 +320,7 @@ export default function ValeScanApp() {
       await addDoc(collection(db, "vales"), {
         ...voucherData,
         fotoVoucher: previewUrl,
+        textoRedactado: getNarrativeText(),
         conductorNombre: currentDriver.nombre,
         conductorDoc: currentDriver.documento,
         fechaRegistro: serverTimestamp()
@@ -536,34 +542,21 @@ export default function ValeScanApp() {
                          "bg-slate-900 border transition-all rounded-2xl overflow-hidden",
                          selectedVales.includes(v.id) ? "border-blue-500 bg-blue-500/5" : "border-slate-800"
                        )}>
-                    <div className="p-3 flex items-start gap-3">
-                      {isSelectionMode && (
-                        <div className="mt-1">
-                          {selectedVales.includes(v.id) ? <CheckSquare className="w-5 h-5 text-blue-500" /> : <Square className="w-5 h-5 text-slate-700" />}
-                        </div>
-                      )}
-                      
-                      {v.fotoVoucher && (
-                        <div className="w-16 h-20 rounded-lg overflow-hidden bg-slate-950 flex-shrink-0">
-                          <img src={v.fotoVoucher} alt="Vale" className="w-full h-full object-cover opacity-60" />
-                        </div>
-                      )}
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <p className="text-xs font-black text-blue-400 truncate uppercase">VALE #{v.numeroVale}</p>
-                          <Badge variant="outline" className="text-[8px] bg-slate-950">{v.fecha}</Badge>
-                        </div>
-                        <p className="text-[10px] font-bold text-slate-300 truncate mt-1">{v.cliente}</p>
-                        <div className="flex items-center gap-1 mt-1 text-slate-500">
-                          <MapPin className="w-2 h-2" />
-                          <p className="text-[9px] truncate">{v.origen} ➔ {v.destino}</p>
-                        </div>
-                        <div className="flex items-center gap-1 mt-1 text-slate-500">
-                          <UserIcon className="w-2 h-2" />
-                          <p className="text-[9px] truncate font-bold">{v.usuarioNombre}</p>
+                    <div className="p-4 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {isSelectionMode && (
+                          <div className="flex-shrink-0">
+                            {selectedVales.includes(v.id) ? <CheckSquare className="w-5 h-5 text-blue-500" /> : <Square className="w-5 h-5 text-slate-700" />}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-black text-blue-400 uppercase truncate">VALE #{v.numeroVale}</p>
+                          <p className="text-[10px] font-bold text-slate-500 uppercase">{v.fecha}</p>
                         </div>
                       </div>
+                      <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setSelectedVoucherDetail(v); }} className="h-8 text-[10px] font-black uppercase italic text-blue-500 hover:text-blue-400">
+                        <Eye className="w-3 h-3 mr-1" /> Ver
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -659,6 +652,55 @@ export default function ValeScanApp() {
           </div>
         )}
       </div>
+
+      {/* Detalle del Vale en Historial */}
+      <Dialog open={!!selectedVoucherDetail} onOpenChange={(open) => !open && setSelectedVoucherDetail(null)}>
+        <DialogContent className="bg-slate-950 border-slate-800 text-slate-50 max-w-lg max-h-[90vh] overflow-y-auto p-0 rounded-3xl">
+          <div className="sticky top-0 bg-slate-950/80 backdrop-blur-md p-4 border-b border-slate-800 flex items-center justify-between z-10">
+            <DialogTitle className="text-lg font-black uppercase italic">Detalle de Vale</DialogTitle>
+            <DialogClose className="w-8 h-8 flex items-center justify-center bg-slate-900 rounded-full text-slate-400">
+              <X className="w-4 h-4" />
+            </DialogClose>
+          </div>
+          
+          {selectedVoucherDetail && (
+            <div className="p-4 space-y-6">
+              {selectedVoucherDetail.fotoVoucher && (
+                <div className="rounded-2xl overflow-hidden border border-slate-800 bg-slate-900 aspect-[4/3]">
+                  <img src={selectedVoucherDetail.fotoVoucher} alt="Foto Vale" className="w-full h-full object-contain" />
+                </div>
+              )}
+
+              <div className="bg-blue-600/5 border border-blue-600/20 p-4 rounded-2xl">
+                <p className="text-[10px] font-black text-blue-500 uppercase mb-2 italic">Resumen del Servicio</p>
+                <p className="text-xs text-slate-200 italic leading-relaxed">
+                  {selectedVoucherDetail.textoRedactado || "Sin resumen narrativo guardado."}
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <p className="text-[10px] font-black text-slate-500 uppercase italic">Datos del Registro</p>
+                <div className="grid grid-cols-2 gap-3">
+                  {VOUCHER_FIELDS.map((field) => (
+                    <div key={field.id} className="bg-slate-900/50 p-2 rounded-xl border border-slate-900">
+                      <p className="text-[8px] font-black text-slate-500 uppercase">{field.label}</p>
+                      <p className="text-[10px] font-bold text-slate-300 mt-1 truncate">
+                        {selectedVoucherDetail[field.id] || "---"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-900 flex justify-center">
+                <Badge variant="outline" className="text-[9px] uppercase border-slate-800 text-slate-500">
+                  Registrado el {selectedVoucherDetail.fechaRegistro?.toDate?.().toLocaleString() || "N/A"}
+                </Badge>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

@@ -523,7 +523,7 @@ export default function ValeScanApp() {
           </div>
           <div>
             <h1 className="text-lg font-black tracking-tight uppercase italic leading-none">ValeScan</h1>
-            <span className="text-[9px] text-blue-500 font-bold uppercase">Transnova Plus</span>
+            <span className="text-[9px] text-blue-500 font-bold uppercase">Lector de Vales</span>
           </div>
         </div>
         {step !== 'auth' && currentDriver && (

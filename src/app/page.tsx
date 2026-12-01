@@ -591,15 +591,34 @@ export default function ValeScanApp() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="w-full aspect-[4/5] rounded-[2.5rem] border-2 border-dashed border-slate-800 bg-slate-900/30 flex flex-col items-center justify-center cursor-pointer hover:border-blue-500 transition-colors"
-                       onClick={() => fileInputRef.current?.click()}>
-                    <Camera className="w-16 h-16 text-blue-500 mb-4" />
-                    <h2 className="text-2xl font-black italic uppercase">Tomar Foto</h2>
-                    <input type="file" accept="image/*" capture="environment" className="hidden" ref={fileInputRef} onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} />
+                  <div className={cn(
+                    "w-full aspect-[4/5] rounded-[2.5rem] border-2 border-dashed transition-all flex flex-col items-center justify-center",
+                    loading ? "bg-slate-900/50 border-blue-500/50 cursor-wait" : "border-slate-800 bg-slate-900/30 cursor-pointer hover:border-blue-500"
+                  )}
+                       onClick={() => !loading && fileInputRef.current?.click()}>
+                    {loading ? (
+                      <Loader2 className="w-16 h-16 text-blue-500 mb-4 animate-spin" />
+                    ) : (
+                      <Camera className="w-16 h-16 text-blue-500 mb-4" />
+                    )}
+                    <h2 className="text-2xl font-black italic uppercase">
+                      {loading ? "Leyendo..." : "Tomar Foto"}
+                    </h2>
+                    <input type="file" accept="image/*" capture="environment" className="hidden" ref={fileInputRef} onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} disabled={loading} />
                   </div>
-                  <Button variant="outline" className="w-full h-16 rounded-2xl border-slate-800 bg-slate-900/50 font-black italic uppercase" onClick={() => fileGalleryRef.current?.click()}>
-                    <ImageIcon className="w-5 h-5 mr-2" /> Galería de Archivos
-                    <input type="file" accept="image/*" className="hidden" ref={fileGalleryRef} onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} />
+                  <Button 
+                    variant="outline" 
+                    disabled={loading}
+                    className="w-full h-16 rounded-2xl border-slate-800 bg-slate-900/50 font-black italic uppercase" 
+                    onClick={() => fileGalleryRef.current?.click()}
+                  >
+                    {loading ? (
+                      <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    ) : (
+                      <ImageIcon className="w-5 h-5 mr-2" />
+                    )}
+                    Galería de Archivos
+                    <input type="file" accept="image/*" className="hidden" ref={fileGalleryRef} onChange={(e) => e.target.files?.[0] && processFile(e.target.files[0])} disabled={loading} />
                   </Button>
                 </div>
               )}
